@@ -14,7 +14,7 @@ Expand-Archive $zip -DestinationPath $root
 $app = Join-Path $root 'XSEmuLauncher/bin'
 $env:XSEMU_LAUNCHER_DATA = Join-Path $root 'settings'
 $env:XSEMU_UPDATE_TEST = 'install'
-$env:QT_QPA_PLATFORM = 'offscreen'
+Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
 Remove-Item Env:XSEMU_BUSY_MARKER -ErrorAction SilentlyContinue
 $testLog = Join-Path $env:XSEMU_LAUNCHER_DATA 'update-test.log'
 $applyLog = Join-Path $env:TEMP 'xsemu-launcher-update.log'
@@ -23,6 +23,10 @@ $p = Start-Process -FilePath (Join-Path $app 'XSEmuLauncher.exe') -WorkingDirect
 $until = [DateTime]::UtcNow.AddSeconds(80)
 try {
     while ([DateTime]::UtcNow -lt $until) {
+        $p.Refresh()
+        if ($p.HasExited -and -not (Test-Path $testLog)) {
+            throw "The published launcher exited on startup ($($p.ExitCode))"
+        }
         if (Test-Path $download) {
             $size = (Get-Item $download).Length
             $hash = (Get-FileHash $download).Hash
