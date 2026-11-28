@@ -112,7 +112,9 @@ void open(QWidget* window, Services& s, SettingsProfile::Profile profile, const 
     b->addWidget(card);
     if (const QString made = madeOn(profile); !made.isEmpty()) {
         b->addSpacing(8);
-        b->addWidget(new Label(made, Label::Style::Caption, Theme::Role::Text3));
+        auto* origin = new Label(made, Label::Style::Caption, Theme::Role::Text3);
+        origin->setWordWrap(true);
+        b->addWidget(origin);
     }
     b->addSpacing(16);
 
@@ -128,6 +130,7 @@ void open(QWidget* window, Services& s, SettingsProfile::Profile profile, const 
     b->addWidget(box);
     b->addSpacing(6);
     auto* length = new Label({}, Label::Style::Caption, Theme::Role::Text3);
+    length->setWordWrap(true);
     b->addWidget(length);
     b->addSpacing(14);
     b->addWidget(new InfoNote(QStringLiteral("Only the settings above are shared. Paths, keys, your library, play time and warm-up history stay on this PC.")));

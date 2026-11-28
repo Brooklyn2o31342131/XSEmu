@@ -27,6 +27,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSignalSpy>
@@ -251,12 +252,21 @@ void TestRunnerState::precacheCapabilitiesMatchInCardsAndWarmupPicker()
 
 void TestRunnerState::shareDefaultsKeepsItsActionsWhenTheBodyScrolls()
 {
+    const QByteArray previousGpu = qgetenv("XSEMU_GPU");
+    const auto restoreGpu = qScopeGuard([&] {
+        if (previousGpu.isNull())
+            qunsetenv("XSEMU_GPU");
+        else
+            qputenv("XSEMU_GPU", previousGpu);
+    });
+    qputenv("XSEMU_GPU", "10de:NVIDIA Laboratory Adapter with a Deliberately Long Display Name for the Share Settings Test");
     Services s;
     s.settings.setFirstLaunchDone(true);
     MainWindow w(s);
     w.resize(1280, 720);
     w.show();
     QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QTRY_VERIFY(s.hardware.ready());
     SettingsShare::openForDefaults(&w, s);
     auto* dialog = w.findChild<Dialog*>(QStringLiteral("shareSettings"));
     QVERIFY(dialog);
@@ -279,6 +289,7 @@ void TestRunnerState::shareDefaultsKeepsItsActionsWhenTheBodyScrolls()
         QVERIFY2(viewport.contains(shareCode), qPrintable(QStringLiteral("At %1x%2, code is %3,%4 %5x%6 in a %7x%8 viewport")
                                                              .arg(size.width()).arg(size.height()).arg(shareCode.x()).arg(shareCode.y())
                                                              .arg(shareCode.width()).arg(shareCode.height()).arg(viewport.width()).arg(viewport.height())));
+        QCOMPARE(body->horizontalScrollBar()->maximum(), 0);
         QCOMPARE(QRect(copy->mapTo(dialog, QPoint()), copy->size()), action);
     }
     QTest::mouseClick(copy, Qt::LeftButton);
