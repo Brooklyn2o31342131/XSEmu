@@ -21,6 +21,9 @@ xsemu_test(tst_shadercache)
 xsemu_test(tst_settings)
 xsemu_test(tst_runners)
 xsemu_test(tst_settingsprofile)
+xsemu_test(tst_savearchive)
+xsemu_test(tst_savestore)
+xsemu_test(tst_savetransfer)
 
 # a DexNom-shaped source build read back through every runner surface, then after a restart
 # (cargo is a small program here, so the build step starts the same way on every OS)
