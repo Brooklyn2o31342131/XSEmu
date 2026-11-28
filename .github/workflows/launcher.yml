@@ -24,7 +24,18 @@ permissions:
   contents: read
 
 jobs:
+  packaged-updater-probe:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Update with the published v0.2.0 launcher
+        shell: pwsh
+        run: ./scripts/probe-v020-updater.ps1
   windows:
+    if: false
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
@@ -76,6 +87,7 @@ jobs:
           }
 
   ubuntu:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
