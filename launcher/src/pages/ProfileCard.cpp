@@ -92,8 +92,7 @@ void ProfileCard::addRow(const QString& label, const QString& value, const QStri
         line->addWidget(wrapped(from, Label::Style::Small, Theme::Role::Text3));
         line->addWidget(new IconView(QStringLiteral("chevron-right"), Theme::Role::Text3, 12));
     }
-    line->addWidget(wrapped(value, muted ? Label::Style::Small : Label::Style::SmallMedium, muted ? Theme::Role::Text3 : Theme::Role::Text));
-    line->addStretch(1);
+    line->addWidget(wrapped(value, muted ? Label::Style::Small : Label::Style::SmallMedium, muted ? Theme::Role::Text3 : Theme::Role::Text), 1);
     if (muted)
         line->addWidget(new Badge(QStringLiteral("Not applied"), Theme::Tone::Warning));
     right->addLayout(line);
