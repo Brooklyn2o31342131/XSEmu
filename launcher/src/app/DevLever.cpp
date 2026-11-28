@@ -639,12 +639,12 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
             for (QWidget* child : w.findChildren<QWidget*>()) {
                 if (QByteArray(child->metaObject()->className()) != "WarmupPage")
                     continue;
-                if (auto* games = child->findChild<QComboBox*>()) {
-                    const int row = games->findData(signal.titleId());
+                if (auto* gamePicker = child->findChild<QComboBox*>()) {
+                    const int row = gamePicker->findData(signal.titleId());
                     if (row >= 0) {
-                        if (games->currentIndex() == row && games->count() > 1)
-                            games->setCurrentIndex(row == 0 ? 1 : 0);
-                        games->setCurrentIndex(row);
+                        if (gamePicker->currentIndex() == row && gamePicker->count() > 1)
+                            gamePicker->setCurrentIndex(row == 0 ? 1 : 0);
+                        gamePicker->setCurrentIndex(row);
                     }
                 }
                 break;
