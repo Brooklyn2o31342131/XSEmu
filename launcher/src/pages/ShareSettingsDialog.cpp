@@ -39,13 +39,17 @@ QString madeOn(const SettingsProfile::Profile& p)
     return parts.join(QStringLiteral(" \u00B7 "));
 }
 
-// The code in fixed lines for display only (it has no spaces to wrap at); Copy copies it whole.
-QString lines(const QString& code)
+QString breakableCode(const QString& code)
 {
-    QStringList out;
-    for (qsizetype i = 0; i < code.size(); i += 64)
-        out << code.mid(i, 64);
-    return out.join(QLatin1Char('\n'));
+    constexpr qsizetype group = 4;
+    const QStringView text(code);
+    QString out;
+    for (qsizetype i = 0; i < text.size(); i += group) {
+        if (i > 0)
+            out += QChar(0x200B);
+        out += text.sliced(i, qMin(group, text.size() - i));
+    }
+    return out;
 }
 
 void open(QWidget* window, Services& s, SettingsProfile::Profile profile, const QString& title)
@@ -119,6 +123,7 @@ void open(QWidget* window, Services& s, SettingsProfile::Profile profile, const 
     bv->setContentsMargins(12, 10, 12, 10);
     auto* codeText = new Label({}, Label::Style::Mono, Theme::Role::Text);
     codeText->setObjectName(QStringLiteral("shareCode"));
+    codeText->setWordWrap(true);
     bv->addWidget(codeText);
     b->addWidget(box);
     b->addSpacing(6);
@@ -143,7 +148,7 @@ void open(QWidget* window, Services& s, SettingsProfile::Profile profile, const 
         current->name = name->text();
         current->note = note->text();
         const QString code = SettingsProfile::toCode(*current);
-        codeText->setText(lines(code));
+        codeText->setText(breakableCode(code));
         codeText->setProperty("code", code);
         length->setText(code.size() <= kDiscordLimit ? QStringLiteral("%1 characters \u00B7 fits in one chat message").arg(code.size())
                                                       : QStringLiteral("%1 characters \u00B7 too long for one chat message: save a file instead").arg(code.size()));
