@@ -232,7 +232,7 @@ void TestCustomRunner::addingRunnerUpdatesAllSurfacesAndSurvivesRestart()
 {
 #ifndef Q_OS_WIN
     QSKIP("Adding custom runners requires Windows.");
-#else
+#endif
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QByteArray oldPath = qgetenv("PATH");
@@ -245,8 +245,12 @@ void TestCustomRunner::addingRunnerUpdatesAllSurfacesAndSurvivesRestart()
     qputenv("PATH", dir.path().toUtf8() + QDir::listSeparator().toLatin1() + oldPath);
     Theme::instance().install(*qApp);
     QVERIFY(DevFixtures::materialize(QStringLiteral(XSEMU_FIXTURES_DIR "/games"), dir.filePath(QStringLiteral("games"))));
-    for (const QString& tool : {QStringLiteral("git.exe"), QStringLiteral("cargo.exe")})
-        QVERIFY(QFile::copy(QStringLiteral(XSEMU_FAKE_CUSTOM_TOOLS), dir.filePath(tool)));
+    const QString extension = QFileInfo(QStringLiteral(XSEMU_FAKE_CUSTOM_TOOLS)).suffix();
+    for (const QString& tool : {QStringLiteral("git"), QStringLiteral("cargo")}) {
+        const QString path = dir.filePath(extension.isEmpty() ? tool : tool + QLatin1Char('.') + extension);
+        QVERIFY(QFile::copy(QStringLiteral(XSEMU_FAKE_CUSTOM_TOOLS), path));
+        QVERIFY(QFile::setPermissions(path, QFile::permissions(path) | QFile::ExeOwner));
+    }
     QJsonObject data = source();
     data.insert(QStringLiteral("needsTables"), false);
     const auto spec = CustomRunner::victory(QStringLiteral("fixture/victory"), data);
@@ -300,6 +304,9 @@ void TestCustomRunner::addingRunnerUpdatesAllSurfacesAndSurvivesRestart()
         QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 20000);
         QVERIFY2(finished.first().at(1).toBool(), qPrintable(finished.first().at(2).toString()));
         QVERIFY(s.runners.isRunnable(id));
+        QFile saved(s.settings.fileName());
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QVERIFY(saved.readAll().contains(spec->commit.toUtf8()));
         dialog->dismiss();
         checkSurfaces(s, runners, quickStart);
     }
@@ -309,7 +316,6 @@ void TestCustomRunner::addingRunnerUpdatesAllSurfacesAndSurvivesRestart()
     RunnersPage runners(s);
     FirstLaunchPage quickStart(s);
     checkSurfaces(s, runners, quickStart);
-#endif
 }
 
 QTEST_MAIN(TestCustomRunner)
