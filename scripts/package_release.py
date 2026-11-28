@@ -15,7 +15,7 @@ The script only assembles files; .github/workflows/release.yml builds them, then
   cargo build --release -p xcl
   cmake -S launcher -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DXSEMU_LAUNCHER_VERSION=0.1.0-pre.2
   cmake --build build && cmake --install build --prefix dist
-  python3 scripts/package_release.py --dist dist/bin --core target/release/XSEmu.exe \
+  python3 scripts/package_release.py --dist dist/bin --core target/release/xcl.exe \
       --out out --version 0.1.0-pre.2 --tag v0.1.0-pre.2
 
 Nothing here touches game data, keys or saves: the inputs are the launcher's install tree, the

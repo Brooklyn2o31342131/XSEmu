@@ -186,7 +186,7 @@ state wrong.
 ## Build and test
 
 ```powershell
-cargo build --release --locked --workspace      # target\release\XSEmu.exe
+cargo build --release --locked --workspace      # target\release\xcl.exe (packaged as XSEmu.exe)
 .\scripts\test.ps1                               # cargo build + cargo test --workspace
 ```
 
