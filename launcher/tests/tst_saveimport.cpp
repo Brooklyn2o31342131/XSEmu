@@ -34,6 +34,15 @@ bool flatCore(const QString& path)
         && put(path + u"/b/"_s + kPayload, kPayloadBytes);
 }
 
+QByteArray blobOnlyCoreZip()
+{
+    return QByteArray::fromBase64(
+        "UEsDBBQAAAAIAAAAIVxAhN6PBwAAAAUAAAAZAAAAUGxheWVyL2IvU2F2ZSBHYW1lIEhlYWRlcvvPuO/9fwBQSwMEFAAAAAgAAAAhXLeH"
+        "aGgGAAAABAAAABcAAABQbGF5ZXIvYi9TYXZlIEdhbWUgRGF0YWOob/gPAFBLAQIUAxQAAAAIAAAAIVxAhN6PBwAAAAUAAAAZAAAAAAAA"
+        "AAAAAACAAQAAAABQbGF5ZXIvYi9TYXZlIEdhbWUgSGVhZGVyUEsBAhQDFAAAAAgAAAAhXLeHaGgGAAAABAAAABcAAAAAAAAAAAAAAIAB"
+        "PgAAAFBsYXllci9iL1NhdmUgR2FtZSBEYXRhUEsFBgAAAAACAAIAjAAAAHkAAAAAAA==");
+}
+
 QByteArray manifest()
 {
     QByteArray out;
@@ -82,7 +91,8 @@ private slots:
 void TestSaveImport::importsKnownCoreLayout_data()
 {
     QTest::addColumn<QString>("format");
-    for (const char* source : {"share-zip", "core-current", "core-legacy", "victory-versioned", "victory-legacy", "victory-deflate-zip"})
+    for (const char* source : {"share-zip", "core-current", "core-legacy", "core-legacy-blobs-folder", "core-legacy-blobs-zip",
+                               "victory-versioned", "victory-legacy", "victory-deflate-zip"})
         QTest::newRow(source) << QString::fromLatin1(source);
 }
 
@@ -94,6 +104,7 @@ void TestSaveImport::importsKnownCoreLayout()
     const QString root = work.filePath(u"source"_s);
     QString input = root;
     QString error;
+    QString display = kDisplay;
 
     if (format == u"share-zip"_s) {
         input = work.filePath(u"share.zip"_s);
@@ -107,6 +118,15 @@ void TestSaveImport::importsKnownCoreLayout()
     } else if (format == u"core-legacy"_s) {
         input = root + u"/Player"_s;
         QVERIFY(flatCore(input));
+    } else if (format == u"core-legacy-blobs-folder"_s) {
+        input = root + u"/Player"_s;
+        QVERIFY(put(input + u"/b/"_s + kHeader, kHeaderBytes));
+        QVERIFY(put(input + u"/b/"_s + kPayload, kPayloadBytes));
+        display = kPlayer;
+    } else if (format == u"core-legacy-blobs-zip"_s) {
+        input = work.filePath(u"core-blobs.zip"_s);
+        QVERIFY(put(input, blobOnlyCoreZip()));
+        display = kPlayer;
     } else if (format == u"victory-versioned"_s) {
         const QString slot = root + u"/fixture/saves/0000000000000001/00000000-0000-0000-0000-000000000001/Player~333dc56ddffd8ea0/v10"_s;
         QVERIFY(put(slot + u"/manifest"_s, manifest()));
@@ -129,7 +149,7 @@ void TestSaveImport::importsKnownCoreLayout()
     QVERIFY2(SaveTransfer::install(core, imported->first(), work.filePath(u"launcher"_s), {}, &error), qPrintable(error));
     const QMap<QString, QByteArray> expected{
         {u"Player/b/~xclsave.current"_s, "~xclsave.0"},
-        {u"Player/b/~xclsave.0/display"_s, kDisplay.toUtf8()},
+        {u"Player/b/~xclsave.0/display"_s, display.toUtf8()},
         {u"Player/b/~xclsave.0/b/Save Game Header"_s, kHeaderBytes},
         {u"Player/b/~xclsave.0/b/Save Game Data"_s, kPayloadBytes},
     };
@@ -197,6 +217,7 @@ void TestSaveImport::rejectsAmbiguousAndUnrecognizedFolders()
     QVERIFY(work.isValid());
     QString error;
     QVERIFY(put(work.filePath(u"unknown/data"_s), "not a known save"));
+    QVERIFY(put(work.filePath(u"unknown/Player/b/~xcltmp.discarded"_s), "uncommitted"));
     QVERIFY(!SaveImport::read(work.filePath(u"unknown"_s), {}, &error));
     QVERIFY2(error.contains(u"No supported save structure"_s), qPrintable(error));
     QVERIFY(flatCore(work.filePath(u"copies/provider-one/Player"_s)));
