@@ -38,9 +38,11 @@ QByteArray blobOnlyCoreZip()
 {
     return QByteArray::fromBase64(
         "UEsDBBQAAAAIAAAAIVxAhN6PBwAAAAUAAAAZAAAAUGxheWVyL2IvU2F2ZSBHYW1lIEhlYWRlcvvPuO/9fwBQSwMEFAAAAAgAAAAhXLeH"
-        "aGgGAAAABAAAABcAAABQbGF5ZXIvYi9TYXZlIEdhbWUgRGF0YWOob/gPAFBLAQIUAxQAAAAIAAAAIVxAhN6PBwAAAAUAAAAZAAAAAAAA"
-        "AAAAAACAAQAAAABQbGF5ZXIvYi9TYXZlIEdhbWUgSGVhZGVyUEsBAhQDFAAAAAgAAAAhXLeHaGgGAAAABAAAABcAAAAAAAAAAAAAAIAB"
-        "PgAAAFBsYXllci9iL1NhdmUgR2FtZSBEYXRhUEsFBgAAAAACAAIAjAAAAHkAAAAAAA==");
+        "aGgGAAAABAAAABcAAABQbGF5ZXIvYi9TYXZlIEdhbWUgRGF0YWOob/gPAFBLAwQUAAAACAAAACFcD6KSPgwAAAAKAAAAEgAAAE5vdGVz"
+        "L2IvcmVhZG1lLnR4dMvLL1FIVChOLEsFAFBLAQIUAxQAAAAIAAAAIVxAhN6PBwAAAAUAAAAZAAAAAAAAAAAAAACAAQAAAABQbGF5ZXIv"
+        "Yi9TYXZlIEdhbWUgSGVhZGVyUEsBAhQDFAAAAAgAAAAhXLeHaGgGAAAABAAAABcAAAAAAAAAAAAAAIABPgAAAFBsYXllci9iL1NhdmUg"
+        "R2FtZSBEYXRhUEsBAhQDFAAAAAgAAAAhXA+ikj4MAAAACgAAABIAAAAAAAAAAAAAAIABeQAAAE5vdGVzL2IvcmVhZG1lLnR4dFBLBQYA"
+        "AAAAAwADAMwAAAC1AAAAAAA=");
 }
 
 QByteArray manifest()
@@ -83,6 +85,7 @@ class TestSaveImport : public QObject {
 private slots:
     void importsKnownCoreLayout_data();
     void importsKnownCoreLayout();
+    void importsBlobOnlySlotInNativeProvider();
     void preservesPreviousSlotBeforeImport();
     void doesNotFallBackFromInvalidShareMetadata();
     void rejectsAmbiguousAndUnrecognizedFolders();
@@ -119,9 +122,9 @@ void TestSaveImport::importsKnownCoreLayout()
         input = root + u"/Player"_s;
         QVERIFY(flatCore(input));
     } else if (format == u"core-legacy-blobs-folder"_s) {
-        input = root + u"/Player"_s;
-        QVERIFY(put(input + u"/b/"_s + kHeader, kHeaderBytes));
-        QVERIFY(put(input + u"/b/"_s + kPayload, kPayloadBytes));
+        QVERIFY(put(root + u"/Player/b/"_s + kHeader, kHeaderBytes));
+        QVERIFY(put(root + u"/Player/b/"_s + kPayload, kPayloadBytes));
+        QVERIFY(put(root + u"/Notes/b/readme.txt"_s, "not a save"));
         display = kPlayer;
     } else if (format == u"core-legacy-blobs-zip"_s) {
         input = work.filePath(u"core-blobs.zip"_s);
@@ -161,6 +164,20 @@ void TestSaveImport::importsKnownCoreLayout()
         actual.insert(QDir(core.root).relativeFilePath(file.fileName()), file.readAll());
     }
     QCOMPARE(actual, expected);
+}
+
+void TestSaveImport::importsBlobOnlySlotInNativeProvider()
+{
+    QTemporaryDir work;
+    QVERIFY(work.isValid());
+    const auto slot = work.filePath(u"gamesave/00000000-0000-0000-0000-000000000001/Player"_s);
+    QVERIFY(put(slot + u"/b/opaque"_s, kPayloadBytes));
+    QString error;
+    const auto imported = SaveImport::read(work.path(), {}, &error);
+    QVERIFY2(imported, qPrintable(error));
+    QCOMPARE(imported->size(), 1);
+    QCOMPARE(imported->first().name, kPlayer);
+    QCOMPARE(imported->first().blobs.value(u"opaque"_s), kPayloadBytes);
 }
 
 void TestSaveImport::preservesPreviousSlotBeforeImport()
@@ -218,6 +235,8 @@ void TestSaveImport::rejectsAmbiguousAndUnrecognizedFolders()
     QString error;
     QVERIFY(put(work.filePath(u"unknown/data"_s), "not a known save"));
     QVERIFY(put(work.filePath(u"unknown/Player/b/~xcltmp.discarded"_s), "uncommitted"));
+    QVERIFY(put(work.filePath(u"unknown/Notes/b/readme.txt"_s), "not a save"));
+    QVERIFY(put(work.filePath(u"unknown/Incomplete/b/Save Game Header"_s), kHeaderBytes));
     QVERIFY(!SaveImport::read(work.filePath(u"unknown"_s), {}, &error));
     QVERIFY2(error.contains(u"No supported save structure"_s), qPrintable(error));
     QVERIFY(flatCore(work.filePath(u"copies/provider-one/Player"_s)));

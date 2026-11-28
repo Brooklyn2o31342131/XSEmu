@@ -55,12 +55,11 @@ std::optional<SaveStore::Format> nativeFormat(const QDir& dir)
 
     const QFileInfo storage(dir.filePath(u"b"_s));
     if (storage.isDir() && !linked(storage)) {
-        QDirIterator blobs(storage.absoluteFilePath(), QDir::Files | QDir::Hidden | QDir::NoSymLinks);
-        while (blobs.hasNext()) {
-            blobs.next();
-            if (!blobs.fileName().startsWith(u"~xcltmp."_s) && !linked(blobs.fileInfo()))
-                return SaveStore::Format::Core;
-        }
+        const QDir blobs(storage.absoluteFilePath());
+        const QFileInfo header(blobs.filePath(u"Save Game Header"_s));
+        const QFileInfo data(blobs.filePath(u"Save Game Data"_s));
+        if (header.isFile() && data.isFile() && !linked(header) && !linked(data))
+            return SaveStore::Format::Core;
     }
     return std::nullopt;
 }

@@ -10,7 +10,7 @@ Keep the game and runner closed during a transfer, import or restore. When a slo
 
 ## Import formats
 
-- **XSEmu:** Share ZIPs and native folders, including both current and legacy Core containers.
+- **XSEmu:** Share ZIPs and native folders, including both current and legacy Core containers. If a legacy copy has no display file, keep its `gamesave/<SCID>` path or include both named GTA VI blobs, `Save Game Header` and `Save Game Data`. A loose `b/` folder on its own does not identify a save.
 - **VIctory family:** Native folders and ordinary Store or Deflate ZIP exports, including the `saves/` folder layout used by VIctory-NVIDIA with unrelated `storage/` settings beside it. Imports copy the save blobs, not the runner settings. Encrypted, split and ZIP64 archives are not supported.
 - **Xbox connected storage:** Copied Windows WGS profiles and decrypted exports with the same [version 14 index and local blob layout](launcher-wgs-format.md). The launcher does not open encrypted console volumes, fetch cloud-only data or invent missing blobs. If a listed slot is incomplete, import stops without writing any slots from that source.
 
