@@ -166,6 +166,7 @@ QList<RunnerSpec> build()
     x.repo = QStringLiteral("zortos293/xsemu");
     x.licence = QStringLiteral("GPL-3.0-or-later");
     x.install = RunnerSpec::Install::BuiltIn;
+    x.precacheMethod = QStringLiteral("Built-in warm-up");
     x.stop = RunnerSpec::Stop::ControlPipe;
     x.embed = RunnerSpec::Embed::HostHandle;
     x.canPause = true;
@@ -224,6 +225,7 @@ QList<RunnerSpec> build()
                     {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin"), QStringLiteral("{cacheDir}/pipelines/early-pipelines.txt")},
                     QStringLiteral("Play once with VIctory 7900 XTX to record pipelines; the next warm-up builds them.")}};
     v1.precacheNote = QStringLiteral("Translates every shader in the game, then builds the pipelines earlier runs used. Its warm-up wants 64 GB of RAM.");
+    v1.precacheMethod = QStringLiteral("Shaders + warm --used");
     v1.cacheDir = victoryCache;
     v1.stop = RunnerSpec::Stop::SysCommandClose;
     v1.stopGraceMs = 5000;
@@ -257,6 +259,7 @@ QList<RunnerSpec> build()
     v2.precache = {{{QStringLiteral("warm"), QStringLiteral("{rtFlag}"), QStringLiteral("--jobs"), QStringLiteral("{jobs}"), QStringLiteral("{gameDir}")}, QStringLiteral("victory-dexnom"), false,
                     RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Translating shaders")}};
     v2.precacheNote = QStringLiteral("Translates the game's shaders and builds its compute pipelines.");
+    v2.precacheMethod = QStringLiteral("victory.exe warm");
     list << v2;
 
     // stellarr-studio/kelvaroq v0.2.0 (0a3c30d): vendor-neutral and capability-probed, measured on an
@@ -289,6 +292,7 @@ QList<RunnerSpec> build()
                    {}, QStringLiteral("Play once with Kelvaroq, then warm up.")},
                   {{QStringLiteral("precompile")}, QStringLiteral("kelvaroq"), false, RunnerSpec::PrecacheCancel::CloseStdin, QStringLiteral("Building pipelines")}};
     k.precacheNote = QStringLiteral("Kelvaroq learns which pipelines a game needs while it plays, so its pre-cache has work only after the game ran once with it.");
+    k.precacheMethod = QStringLiteral("Shader preload");
     k.cacheDir = QStringLiteral("{runnerDir}/cache");
     k.windowReadyLine = QStringLiteral("presenting to a window");
     k.stop = RunnerSpec::Stop::SysCommandClose;
@@ -366,6 +370,7 @@ QList<RunnerSpec> build()
                     {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin")},
                     QStringLiteral("Play once with VIctory-NVIDIA to record pipelines, then warm up.")}};
     nv.precacheNote = QStringLiteral("Builds pipelines recorded while playing with VIctory-NVIDIA. Play once before starting a pre-cache.");
+    nv.precacheMethod = QStringLiteral("victory.exe warm");
     list << nv;
 
     RunnerSpec xv;
@@ -448,6 +453,7 @@ QList<RunnerSpec> build()
                    RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Building pipelines"), {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin")},
                    QStringLiteral("Play once with cool_fox to record pipelines; the next warm-up builds them.")}};
     f.precacheNote = QStringLiteral("Translates every shader in the game (about 26,000), then builds the pipelines earlier runs drew with.");
+    f.precacheMethod = QStringLiteral("Shaders + warm --used");
     f.recommendMinRamBytes = 32ULL * 1024 * 1024 * 1024;
     f.cacheDir = QStringLiteral("{runnerDir}/cache");
     f.stop = RunnerSpec::Stop::SysCommandClose;

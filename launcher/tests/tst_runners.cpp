@@ -59,6 +59,9 @@ private slots:
     void parsers();
     void installsReleaseAsset();
     void installsStandaloneExecutable();
+#ifdef Q_OS_LINUX
+    void rejectsDownloadWriteFailure();
+#endif
     void cancellingLeavesNoFailure();
     void aFailedDownloadIsRetried();
     void rejectsWrongHash();
@@ -237,6 +240,7 @@ void TestRunners::precacheCapability()
     QVERIFY(k->precacheUnsupportedReason().contains(QStringLiteral("no shader pre-cache")));
 
     RunnerSpec port; // a port that builds its shaders while the game runs, as the list would declare it
+    port.install = RunnerSpec::Install::ReleaseAsset;
     port.id = QStringLiteral("example-port");
     port.name = QStringLiteral("Example Port");
     QVERIFY(port.precache.isEmpty());
@@ -402,6 +406,35 @@ void TestRunners::installsStandaloneExecutable()
     QCOMPARE(metadata.value(QStringLiteral("executable")).toString(), spec.executable);
     QCOMPARE(metadata.value(QStringLiteral("version")).toString(), spec.releaseTag);
 }
+
+#ifdef Q_OS_LINUX
+void TestRunners::rejectsDownloadWriteFailure()
+{
+    const QString asset = m_dir.filePath(QStringLiteral("write-failure.zip"));
+    QFile payload(asset);
+    QVERIFY(payload.open(QIODevice::WriteOnly));
+    QCOMPARE(payload.write("fixture"), 7);
+    payload.close();
+
+    RunnerSpec spec = *Runners::find(QStringLiteral("kelvaroq"));
+    spec.id = QStringLiteral("write-failure-fixture");
+    spec.assetName = QStringLiteral("write-failure.zip");
+    spec.assetUrl = QUrl::fromLocalFile(asset).toString();
+    spec.assetSha256 = sha256(asset);
+    const QDir downloads(QDir(Paths::runnerDir(spec.id)).filePath(QStringLiteral("download")));
+    QVERIFY(QDir().mkpath(downloads.path()));
+    QVERIFY(QFile::link(QStringLiteral("/dev/full"), downloads.filePath(spec.assetName + QStringLiteral(".part"))));
+
+    RunnerInstall installer(spec);
+    QSignalSpy done(&installer, &RunnerInstall::finished);
+    installer.start();
+    QVERIFY(done.count() == 1 || done.wait(30000));
+    QVERIFY(!done.first().at(0).toBool());
+    QVERIFY(done.first().at(1).toString().startsWith(QStringLiteral("Cannot write")));
+    QVERIFY(!downloads.exists(spec.assetName));
+    QVERIFY(!QFileInfo::exists(spec.installDir()));
+}
+#endif
 
 void TestRunners::installsReleaseAsset()
 {
