@@ -77,7 +77,7 @@ std::optional<RunnerSpec> victory(const QString& repo, const QJsonObject& source
                         QStringLiteral("-p"), QStringLiteral("victory"), QStringLiteral("--bin"), QStringLiteral("victory")}};
     spec.executable = QStringLiteral("victory.exe");
     spec.artifacts = {{QStringLiteral("x86_64-pc-windows-msvc/release/victory.exe"), spec.executable}};
-    spec.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--execute"), QStringLiteral("--console"), QStringLiteral("series-s")};
+    spec.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--execute"), QStringLiteral("--console"), QStringLiteral("{console}")};
     spec.cacheDir = QStringLiteral("{runnerDir}/cache");
     spec.environment = {{QStringLiteral("VICTORY_CONFIG"), QStringLiteral("{runnerDir}/data/victory.toml")},
                         {QStringLiteral("VICTORY_CACHE_DIR"), spec.cacheDir},

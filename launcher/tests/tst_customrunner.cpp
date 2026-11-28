@@ -18,6 +18,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <utility>
+
 namespace {
 
 QJsonObject source()
@@ -40,6 +42,7 @@ private slots:
     void onlyAcceptsGitHubRepositoryUrls();
     void detectsCompatibleLayoutAndOptionalTables();
     void pinSurvivesRestartWithoutChangingRecommendations();
+    void launchCommandUsesSelectedConsole();
     void rejectsNonWindowsBuildOutput();
     void buildsPinnedSourceAndPublishesTheExe();
     void opensImportAndChecksInputWithoutStartingBuild();
@@ -103,6 +106,18 @@ void TestCustomRunner::pinSurvivesRestartWithoutChangingRecommendations()
     QCOMPARE(manager.spec(spec->id)->tree, spec->tree);
     QVERIFY(!Runners::find(spec->id));
     QCOMPARE(manager.spec(spec->id)->recommendFor, RunnerSpec::Vendor::Any);
+}
+
+void TestCustomRunner::launchCommandUsesSelectedConsole()
+{
+    const auto spec = CustomRunner::victory(QStringLiteral("fixture/victory"), source());
+    QVERIFY(spec);
+    for (const auto& [device, console] : {std::pair("lockhart", "series-s"), std::pair("anaconda", "series-x")}) {
+        const QStringList args = RunnerSpec::expand(spec->launchArgs, spec->tokens({}, QStringLiteral("game.exe"), {}, QString::fromLatin1(device), 0));
+        const qsizetype flag = args.indexOf(QStringLiteral("--console"));
+        QVERIFY(flag >= 0);
+        QCOMPARE(args.value(flag + 1), QString::fromLatin1(console));
+    }
 }
 
 void TestCustomRunner::rejectsNonWindowsBuildOutput()

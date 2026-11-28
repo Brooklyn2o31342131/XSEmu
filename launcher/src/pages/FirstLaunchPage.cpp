@@ -676,7 +676,10 @@ void FirstLaunchPage::refreshRunners()
 
     int i = 0;
     for (const RunnerSpec* spec : RunnerUi::displayOrder(m_s, rec.runnerId)) {
-        const RunnerRow row = m_runnerCards.value(spec->id);
+        const auto built = m_runnerCards.constFind(spec->id);
+        if (built == m_runnerCards.cend())
+            continue;
+        const RunnerRow& row = *built;
         if (m_runnerRows->indexOf(row.card) != i) {
             m_runnerRows->removeWidget(row.card);
             m_runnerRows->insertWidget(i, row.card);
