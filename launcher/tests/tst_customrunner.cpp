@@ -276,6 +276,8 @@ void TestCustomRunner::addingRunnerUpdatesAllSurfacesAndSurvivesRestart()
         quickStart.show();
         auto* radio = quickStart.findChild<QRadioButton*>(QStringLiteral("quickStartRunner-") + id);
         QVERIFY(radio && radio->isVisible() && radio->isEnabled());
+        radio->click();
+        QVERIFY(radio->isChecked());
     };
     {
         Services s;
@@ -284,6 +286,7 @@ void TestCustomRunner::addingRunnerUpdatesAllSurfacesAndSurvivesRestart()
         s.library.rescanNow();
         RunnersPage runners(s);
         FirstLaunchPage quickStart(s);
+        quickStart.setStep(FirstLaunchPage::RunnerStep);
         runners.resize(1280, 800);
         runners.show();
         auto* add = runners.findChild<Button*>(QStringLiteral("addCustomRunner"));
