@@ -1,6 +1,6 @@
 // The update service against a fake release: the version rules, the manifest parse, and a Core update
 // end to end (download, SHA-256, the staged program asked --version, the swap, the kept previous
-// copy, and the way back). Transport is injected, so no network and no GitHub is involved.
+// copy, and the way back). Fixtures use injected metadata and loopback HTTP rather than GitHub.
 
 #include "core/AppSettings.h"
 #include "core/EmulatorBuild.h"
@@ -19,6 +19,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -333,6 +335,121 @@ private slots:
         QVERIFY(waitFor([&] { return !updates.status().busy(); }));
         QCOMPARE(updates.status().state, UpdateService::State::UpToDate);
         QVERIFY(!updates.status().updateAvailable());
+    }
+
+    void downloadsLargeRedirectedAsset_data()
+    {
+        QTest::addColumn<int>("status");
+        QTest::addColumn<bool>("shortBody");
+        QTest::addColumn<bool>("recover");
+        QTest::addColumn<QString>("expectedError");
+        QTest::newRow("full") << 200 << false << false << QString();
+        QTest::newRow("partial-then-full") << 206 << true << true << QString();
+        QTest::newRow("persistent-partial") << 206 << true << false << QStringLiteral("HTTP 206");
+        QTest::newRow("short-success") << 200 << true << false << QStringLiteral("expected");
+    }
+
+    void downloadsLargeRedirectedAsset()
+    {
+        QFETCH(int, status);
+        QFETCH(bool, shortBody);
+        QFETCH(bool, recover);
+        QFETCH(QString, expectedError);
+
+        Fixture f;
+        const QString tag = QStringLiteral("v0.2.1");
+        const QString asset = QStringLiteral("XSEmuCore-windows.zip");
+        const QString programName = Paths::emulatorExecutableName();
+        const QByteArray program = bytesOf(f.coreProgram());
+        const QByteArray versionFile = R"({"version":"0.2.1"})";
+        const QString zip = f.tmp.filePath(asset);
+        QVERIFY(writeZip(zip, {{programName, program}, {QStringLiteral("version.json"), versionFile},
+                               {QStringLiteral("padding.bin"), QByteArray(60 * 1024 * 1024, 'a')}}));
+        const qint64 fullSize = QFileInfo(zip).size();
+        const QString hash = fileSha256(zip);
+        QVERIFY(!hash.isEmpty());
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QStringList requests;
+        bool retriedWithoutCache = false;
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            while (auto* socket = server.nextPendingConnection()) {
+                connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+                connect(socket, &QTcpSocket::readyRead, socket, [&, socket, request = QByteArray()]() mutable {
+                    request += socket->readAll();
+                    if (!request.contains("\r\n\r\n"))
+                        return;
+                    const QString path = QString::fromLatin1(request.split(' ').value(1));
+                    requests.append(path);
+                    if (path == QLatin1String("/release.zip")) {
+                        if (requests.size() == 3)
+                            retriedWithoutCache = request.toLower().contains("\r\ncache-control: no-cache\r\n");
+                        socket->write("HTTP/1.1 302 Found\r\nLocation: /storage.zip\r\nContent-Length: 8\r\nConnection: close\r\n\r\nredirect");
+                    } else if (path == QLatin1String("/storage.zip")) {
+                        QFile payload(zip);
+                        if (!payload.open(QIODevice::ReadOnly)) {
+                            socket->abort();
+                            return;
+                        }
+                        const bool full = recover && requests.size() == 4;
+                        const int responseStatus = full ? 200 : status;
+                        const qint64 responseSize = shortBody && !full ? 1024 * 1024 : fullSize;
+                        QByteArray headers = "HTTP/1.1 " + QByteArray::number(responseStatus) + " Asset\r\nConnection: close\r\n"
+                                             "Content-Type: application/octet-stream\r\nContent-Length: "
+                                             + QByteArray::number(responseSize) + "\r\n";
+                        if (responseStatus == 206)
+                            headers += "Content-Range: bytes 0-" + QByteArray::number(responseSize - 1) + '/' + QByteArray::number(fullSize) + "\r\n";
+                        socket->write(headers + "\r\n");
+                        socket->write(payload.read(responseSize));
+                    }
+                    socket->disconnectFromHost();
+                });
+            }
+        });
+        const QString manifestName = QStringLiteral("xsemu-manifest.json");
+        const QString manifestUrl = QStringLiteral("https://example.invalid/%1/%2").arg(tag, manifestName);
+        QJsonObject release = releaseJson(tag, false, {asset, manifestName});
+        QJsonArray assets = release.value(QStringLiteral("assets")).toArray();
+        QJsonObject coreAsset = assets.first().toObject();
+        coreAsset.insert(QStringLiteral("browser_download_url"), QStringLiteral("http://127.0.0.1:%1/release.zip").arg(server.serverPort()));
+        assets.replace(0, coreAsset);
+        release.insert(QStringLiteral("assets"), assets);
+        const QByteArray manifest = QJsonDocument(manifestJson(
+            tag, {}, partJson(tag.mid(1), asset, hash, fullSize,
+                              {{programName, shaOf(program)}, {QStringLiteral("version.json"), shaOf(versionFile)}}))).toJson();
+        const QByteArray releases = QJsonDocument(QJsonArray{release}).toJson();
+
+        AppSettings settings(f.appSettingsIni);
+        settings.setEmulatorPathOverride(f.coreProgram());
+        ProcessGate gate;
+        UpdateService updates(settings, gate);
+        updates.setDirectories(f.appDir, f.coreDir);
+        updates.setTransport([&](const QUrl& url, QString* error, int) {
+            if (url.toString() == QLatin1String(UpdateService::kApiReleases))
+                return releases;
+            if (url.toString() == manifestUrl)
+                return manifest;
+            *error = QStringLiteral("unexpected metadata URL");
+            return QByteArray();
+        }, {});
+        updates.check(true);
+        QVERIFY(waitFor([&] { return !updates.status().busy(); }));
+        QCOMPARE(updates.status().state, UpdateService::State::Available);
+        updates.install(UpdateService::Part::Core);
+        QVERIFY(waitFor([&] { return !updates.status().busy(); }));
+        const QStringList downloadPath{QStringLiteral("/release.zip"), QStringLiteral("/storage.zip")};
+        QCOMPARE(requests, status == 206 ? downloadPath + downloadPath : downloadPath);
+        QCOMPARE(retriedWithoutCache, status == 206);
+        const auto result = updates.status();
+        if (expectedError.isEmpty()) {
+            QCOMPARE(result.error, QString());
+            QCOMPARE(result.state, UpdateService::State::UpToDate);
+            QCOMPARE(updates.installedCoreVersion(), QStringLiteral("0.2.1"));
+        } else {
+            QCOMPARE(result.state, UpdateService::State::Failed);
+            QVERIFY2(result.error.contains(expectedError), qPrintable(result.error));
+            QCOMPARE(updates.installedCoreVersion(), QStringLiteral("0.1.0-pre.1"));
+        }
     }
 
     void coreInstallsAndKeepsTheOldCopy()
