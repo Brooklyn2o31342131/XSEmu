@@ -31,9 +31,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Update with the published v0.2.0 launcher
+      - name: Upgrade the published v0.2.0 launcher to v0.2.1
         shell: pwsh
-        run: ./scripts/probe-v020-updater.ps1
+        run: ./scripts/probe-v020-to-v021.ps1
   windows:
     if: false
     runs-on: windows-2025
