@@ -62,6 +62,7 @@ private:
     int m_step = 0;
     StepIndicator* m_steps;
     QStackedWidget* m_stack;
+    QVBoxLayout* m_column;
     Label* m_version;
     Button* m_back;
     Button* m_skip;

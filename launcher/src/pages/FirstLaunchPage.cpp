@@ -205,7 +205,7 @@ FirstLaunchPage::FirstLaunchPage(Services& services, QWidget* parent)
 
     auto* column = new QWidget;
     column->setFixedWidth(640);
-    auto* cv = new QVBoxLayout(column);
+    auto* cv = m_column = new QVBoxLayout(column);
     cv->setContentsMargins(0, 56, 0, 24);
     cv->setSpacing(0);
     auto* brand = new QHBoxLayout;
@@ -220,7 +220,6 @@ FirstLaunchPage::FirstLaunchPage(Services& services, QWidget* parent)
     m_stack->addWidget(buildConsole());
     m_stack->addWidget(buildNetwork());
     m_stack->addWidget(buildFolders());
-    m_stack->addWidget(buildRunners());
     cv->addWidget(m_stack, 1);
 
     auto* center = new QHBoxLayout;
@@ -301,6 +300,9 @@ void FirstLaunchPage::setStep(int step)
     if (!m_installRunner.isEmpty())
         return;
     m_step = qBound(int(ConsoleStep), step, int(RunnerStep));
+    if (m_step == RunnerStep && !m_runnerGame)
+        m_stack->addWidget(buildRunners());
+    m_column->setContentsMargins(0, m_step == RunnerStep ? 28 : 56, 0, 24);
     m_steps->setStep(m_step);
     m_stack->setCurrentIndex(m_step);
     m_version->setVisible(m_step == ConsoleStep);
