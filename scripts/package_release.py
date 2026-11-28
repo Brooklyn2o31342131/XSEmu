@@ -188,7 +188,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--version", required=True, help="the release's version, e.g. 0.1.0-pre.2")
     parser.add_argument("--tag", required=True, help="the release's git tag, e.g. v0.1.0-pre.2")
     parser.add_argument("--dist", required=True, type=Path, help="the launcher's install tree (…/bin)")
-    parser.add_argument("--core", required=True, type=Path, help="the emulator program (XSEmu.exe)")
+    parser.add_argument("--core", required=True, type=Path, help="built xcl.exe, packaged as XSEmu.exe")
     parser.add_argument("--out", required=True, type=Path, help="where the assets are written")
     parser.add_argument("--vc-redist", type=Path, default=None, help="Microsoft's VC++ runtime installer")
     parser.add_argument("--notes", type=Path, default=None, help="write the release body here")
