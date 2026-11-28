@@ -323,8 +323,14 @@ QList<RunnerSpec> build()
     pc.executable = QStringLiteral("victory.exe");
     pc.fileSha256 = {{QStringLiteral("victory.exe"), QStringLiteral("45a8140d3bde7ce45c436d300406b1b8b4ea54f28ed115f340e007eea8702531")}};
     pc.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--execute"), QStringLiteral("--console"), QStringLiteral("series-s")};
+    // its runtime defaults its cache and its persistent title storage to %LOCALAPPDATA%\victory, which
+    // would leave them behind when the runner is moved: these two put them in the runner's own folder,
+    // the way every other runner here does, and its own build errors out asking for them by name if it
+    // cannot find a user directory
     pc.environment = {{QStringLiteral("VICTORY_LEVELS_ON_DEMAND"), QStringLiteral("1")},
-                      {QStringLiteral("VICTORY_GAME_DIR"), QStringLiteral("{gameExeDir}")}};
+                      {QStringLiteral("VICTORY_GAME_DIR"), QStringLiteral("{gameExeDir}")},
+                      {QStringLiteral("VICTORY_CACHE_DIR"), QStringLiteral("{runnerDir}/cache")},
+                      {QStringLiteral("VICTORY_DATA_DIR"), QStringLiteral("{runnerDir}/data")}};
     pc.cacheDir = QStringLiteral("{runnerDir}/cache");
     pc.stop = RunnerSpec::Stop::CloseWindow;
     pc.stopGraceMs = 10000;

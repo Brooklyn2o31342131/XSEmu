@@ -257,8 +257,15 @@ void TestRunners::percyScarlett()
     QCOMPARE(RunnerSpec::expand(p->launchArgs, tokens),
              (QStringList{QStringLiteral("run"), QDir::toNativeSeparators(QStringLiteral("/g/Game.exe")), QStringLiteral("--execute"), QStringLiteral("--console"),
                           QStringLiteral("series-s")}));
-    QCOMPARE(RunnerSpec::expand(p->environment.first().second, tokens), QStringLiteral("1"));
-    QCOMPARE(QDir::fromNativeSeparators(RunnerSpec::expand(p->environment.last().second, tokens)), QStringLiteral("/g"));
+    // every data folder it writes goes into the runner's own directory, so moving the runner moves them
+    QStringList env;
+    for (const auto& [key, value] : p->environment)
+        env << key + QLatin1Char('=') + QDir::fromNativeSeparators(RunnerSpec::expand(value, tokens));
+    QVERIFY2(env.contains(QStringLiteral("VICTORY_LEVELS_ON_DEMAND=1")), qPrintable(env.join(QLatin1Char(' '))));
+    QVERIFY2(env.contains(QStringLiteral("VICTORY_GAME_DIR=/g")), qPrintable(env.join(QLatin1Char(' '))));
+    const QString runnerDir = QDir::fromNativeSeparators(Paths::runnerDir(p->id));
+    QVERIFY2(env.contains(QStringLiteral("VICTORY_CACHE_DIR=") + runnerDir + QStringLiteral("/cache")), qPrintable(env.join(QLatin1Char(' '))));
+    QVERIFY2(env.contains(QStringLiteral("VICTORY_DATA_DIR=") + runnerDir + QStringLiteral("/data")), qPrintable(env.join(QLatin1Char(' '))));
 }
 
 void TestRunners::recommendation()
