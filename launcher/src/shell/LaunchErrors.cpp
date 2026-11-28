@@ -50,6 +50,7 @@ void begin(Dialog* d, const QString& icon, Theme::Tone tone, const QString& titl
 {
     d->setIcon(icon, int(tone));
     d->setTitle(title);
+    d->setHeaderSpacing(16, 8);
     d->body()->setSpacing(0);
 }
 

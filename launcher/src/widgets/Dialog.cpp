@@ -85,6 +85,7 @@ void Dialog::setIcon(const QString& icon, int tone)
 {
     delete m_iconTile;
     m_iconTile = new IconTile(icon, Theme::Tone(tone));
+    m_iconTile->setObjectName(QStringLiteral("dialogIcon"));
     m_header->insertWidget(0, m_iconTile, 0, Qt::AlignLeft);
     m_header->parentWidget()->show();
 }
@@ -99,6 +100,12 @@ void Dialog::setTitle(const QString& title)
         return;
     }
     static_cast<Label*>(m_titleLabel)->setText(title);
+}
+
+void Dialog::setHeaderSpacing(int iconToTitle, int titleToBody)
+{
+    m_header->setSpacing(iconToTitle);
+    m_header->setContentsMargins(0, 0, 0, titleToBody);
 }
 
 void Dialog::addButton(Button* button, bool left)

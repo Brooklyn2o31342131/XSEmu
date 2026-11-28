@@ -21,6 +21,7 @@ public:
     explicit Dialog(QWidget* window, int width = 500);
     void setIcon(const QString& icon, int tone); // Theme::Tone as int keeps Theme.h out of here
     void setTitle(const QString& title);
+    void setHeaderSpacing(int iconToTitle, int titleToBody);
     QVBoxLayout* body() const { return m_body; }
     void addButton(Button* button, bool left = false);
     void open();

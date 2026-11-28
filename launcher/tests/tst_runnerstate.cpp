@@ -300,13 +300,17 @@ void TestRunnerState::launchErrorKeepsItsTitleAndActions()
     QVERIFY(dialog && dialog->isVisible());
     const auto* card = dialog->findChild<QWidget*>(QStringLiteral("dialogCard"));
     const auto* body = dialog->findChild<QScrollArea*>(QStringLiteral("dialogBody"));
-    QVERIFY(card && body);
+    const auto* icon = dialog->findChild<QWidget*>(QStringLiteral("dialogIcon"));
+    QVERIFY(card && body && icon);
     const auto labels = card->findChildren<QLabel*>();
     const auto title = std::find_if(labels.cbegin(), labels.cend(), [&missing](const QLabel* label) {
         return label->text() == QStringLiteral("%1 can't start").arg(missing.title());
     });
     QVERIFY(title != labels.cend());
     QVERIFY(!body->isAncestorOf(*title));
+    const int titleY = (*title)->mapTo(card, QPoint()).y();
+    QCOMPARE(titleY - icon->mapTo(card, QPoint(0, icon->height())).y(), 16);
+    QCOMPARE(body->mapTo(card, QPoint()).y() - titleY - (*title)->height(), 8);
     for (QAbstractButton* button : card->findChildren<QAbstractButton*>())
         QVERIFY(card->rect().contains(QRect(button->mapTo(card, QPoint()), button->size())));
 }
