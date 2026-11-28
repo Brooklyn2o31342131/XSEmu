@@ -11,6 +11,7 @@
 #include "pages/RunnerUi.h"
 #include "pages/RunsWithPicker.h"
 #include "pages/ShareSettingsDialog.h"
+#include "shell/LaunchErrors.h"
 #include "shell/MainWindow.h"
 #include "theme/Theme.h"
 #include "widgets/Badge.h"
@@ -34,6 +35,7 @@
 #include <QTest>
 #include <QUrl>
 
+#include <algorithm>
 #include <utility>
 
 namespace {
@@ -85,6 +87,7 @@ private slots:
     void the7900xtxPinIsFetchedFromSourcesThatExist();
     void precacheCapabilitiesMatchInCardsAndWarmupPicker();
     void shareDefaultsKeepsItsActionsWhenTheBodyScrolls();
+    void launchErrorKeepsItsTitleAndActions();
     void runnerPickerKeepsItsRowsAndActionsInBounds();
 
 private:
@@ -276,6 +279,36 @@ void TestRunnerState::shareDefaultsKeepsItsActionsWhenTheBodyScrolls()
     }
     QTest::mouseClick(copy, Qt::LeftButton);
     QCOMPARE(QApplication::clipboard()->text(), code->property("code").toString());
+}
+
+void TestRunnerState::launchErrorKeepsItsTitleAndActions()
+{
+    Services s;
+    s.settings.setFirstLaunchDone(true);
+    MainWindow w(s);
+    w.resize(1280, 720);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    Game missing = game();
+    missing.folder = m_dir.filePath(QStringLiteral("unplugged"));
+    missing.configPath = QDir(missing.folder).filePath(QStringLiteral("MicrosoftGame.config"));
+    EmulatorController::LaunchCheck check;
+    check.problem = EmulatorController::LaunchCheck::Problem::GameFilesMissing;
+    LaunchErrors::showLaunchProblem(&w, s, missing, check, [] {});
+
+    const auto* dialog = w.findChild<Dialog*>();
+    QVERIFY(dialog && dialog->isVisible());
+    const auto* card = dialog->findChild<QWidget*>(QStringLiteral("dialogCard"));
+    const auto* body = dialog->findChild<QScrollArea*>(QStringLiteral("dialogBody"));
+    QVERIFY(card && body);
+    const auto labels = card->findChildren<QLabel*>();
+    const auto title = std::find_if(labels.cbegin(), labels.cend(), [&missing](const QLabel* label) {
+        return label->text() == QStringLiteral("%1 can't start").arg(missing.title());
+    });
+    QVERIFY(title != labels.cend());
+    QVERIFY(!body->isAncestorOf(*title));
+    for (QAbstractButton* button : card->findChildren<QAbstractButton*>())
+        QVERIFY(card->rect().contains(QRect(button->mapTo(card, QPoint()), button->size())));
 }
 
 void TestRunnerState::runnerPickerKeepsItsRowsAndActionsInBounds()
