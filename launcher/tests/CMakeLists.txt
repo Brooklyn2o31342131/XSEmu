@@ -24,6 +24,8 @@ xsemu_test(tst_settingsprofile)
 xsemu_test(tst_savearchive)
 xsemu_test(tst_savestore)
 xsemu_test(tst_savetransfer)
+xsemu_test(tst_savespage)
+target_link_libraries(tst_savespage PRIVATE xsemu_ui)
 
 # a DexNom-shaped source build read back through every runner surface, then after a restart
 # (cargo is a small program here, so the build step starts the same way on every OS)
