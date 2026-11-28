@@ -5,6 +5,7 @@
 class Button;
 class Card;
 class QHBoxLayout;
+class QScrollArea;
 class QVBoxLayout;
 
 // A modal card over a scrim that covers the whole window (Error states: "Minecraft can't start").
@@ -37,7 +38,12 @@ protected:
     bool eventFilter(QObject* o, QEvent* e) override;
 
 private:
+    void place();
+
+    int m_width;
     Card* m_card;
+    QVBoxLayout* m_header;
+    QScrollArea* m_scroll;
     QVBoxLayout* m_body;
     QHBoxLayout* m_buttons;
     QWidget* m_iconTile = nullptr;
