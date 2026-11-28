@@ -274,7 +274,11 @@ void TestRunnerState::shareDefaultsKeepsItsActionsWhenTheBodyScrolls()
         QVERIFY(card->geometry().contains(action));
         QVERIFY(action.top() > body->mapTo(dialog, QPoint(0, body->height() - 1)).y());
         body->verticalScrollBar()->setValue(body->verticalScrollBar()->maximum());
-        QVERIFY(body->viewport()->rect().contains(QRect(code->mapTo(body->viewport(), QPoint()), code->size())));
+        const QRect viewport = body->viewport()->rect();
+        const QRect shareCode(code->mapTo(body->viewport(), QPoint()), code->size());
+        QVERIFY2(viewport.contains(shareCode), qPrintable(QStringLiteral("At %1x%2, code is %3,%4 %5x%6 in a %7x%8 viewport")
+                                                             .arg(size.width()).arg(size.height()).arg(shareCode.x()).arg(shareCode.y())
+                                                             .arg(shareCode.width()).arg(shareCode.height()).arg(viewport.width()).arg(viewport.height())));
         QCOMPARE(QRect(copy->mapTo(dialog, QPoint()), copy->size()), action);
     }
     QTest::mouseClick(copy, Qt::LeftButton);
