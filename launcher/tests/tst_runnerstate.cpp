@@ -276,6 +276,19 @@ void TestRunnerState::shareDefaultsKeepsItsActionsWhenTheBodyScrolls()
         body->verticalScrollBar()->setValue(body->verticalScrollBar()->maximum());
         const QRect viewport = body->viewport()->rect();
         const QRect shareCode(code->mapTo(body->viewport(), QPoint()), code->size());
+        if (!viewport.contains(shareCode)) {
+            QList<QWidget*> widgets = body->widget()->findChildren<QWidget*>();
+            widgets.prepend(body->widget());
+            for (const QWidget* child : widgets) {
+                const auto* text = qobject_cast<const QLabel*>(child);
+                qInfo() << "width probe" << child->metaObject()->className() << child->objectName()
+                        << "actual" << child->width() << "min" << child->minimumWidth()
+                        << "min hint" << child->minimumSizeHint().width() << "hint" << child->sizeHint().width()
+                        << "font px" << child->fontInfo().pixelSize()
+                        << "policy" << child->sizePolicy().horizontalPolicy()
+                        << (text && child != code ? text->text().left(120) : QString());
+            }
+        }
         QVERIFY2(viewport.contains(shareCode), qPrintable(QStringLiteral("At %1x%2, code is %3,%4 %5x%6 in a %7x%8 viewport")
                                                              .arg(size.width()).arg(size.height()).arg(shareCode.x()).arg(shareCode.y())
                                                              .arg(shareCode.width()).arg(shareCode.height()).arg(viewport.width()).arg(viewport.height())));
