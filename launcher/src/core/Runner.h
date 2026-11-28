@@ -40,7 +40,7 @@ struct RunnerSpec {
 
     Install install = Install::BuiltIn;
     QString releaseTag;      // ReleaseAsset: the pinned tag
-    QString assetName;       //   its asset file name (zip or tar.gz)
+    QString assetName;       //   its asset file name (zip, tar.gz or standalone exe)
     QString assetSha256;     //   lowercase hex of the asset
     QString assetUrl;        //   download URL; empty: the GitHub release URL (a feed may point elsewhere)
     QList<QPair<QString, QString>> fileSha256; // files inside the unpacked asset that must match

@@ -40,13 +40,23 @@ RunnerInstall::RunnerInstall(const RunnerSpec& spec, QObject* parent)
 {
     const QString staging = QDir(m_dir).filePath(QStringLiteral("staging"));
     if (spec.install == RunnerSpec::Install::ReleaseAsset) {
-        const QString archive = QDir(m_dir).filePath(QStringLiteral("download/") + spec.assetName);
-        m_steps << Step{QStringLiteral("Downloading"), [this, archive] { download(m_spec.downloadUrl(), archive, m_spec.assetSha256); }};
-        m_steps << Step{QStringLiteral("Unpacking"), [this, archive, staging] {
-                            QDir(staging).removeRecursively();
-                            QDir().mkpath(staging);
-                            runProcess(unpackCommand(archive, staging), m_dir, {});
-                        }};
+        if (spec.assetName.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)) {
+            m_steps << Step{QStringLiteral("Downloading"), [this, staging] {
+                                if (!QDir(staging).removeRecursively()) {
+                                    fail(QStringLiteral("Could not clear the staging folder for %1.").arg(m_spec.name));
+                                    return;
+                                }
+                                download(m_spec.downloadUrl(), QDir(staging).filePath(m_spec.assetName), m_spec.assetSha256);
+                            }};
+        } else {
+            const QString archive = QDir(m_dir).filePath(QStringLiteral("download/") + spec.assetName);
+            m_steps << Step{QStringLiteral("Downloading"), [this, archive] { download(m_spec.downloadUrl(), archive, m_spec.assetSha256); }};
+            m_steps << Step{QStringLiteral("Unpacking"), [this, archive, staging] {
+                                QDir(staging).removeRecursively();
+                                QDir().mkpath(staging);
+                                runProcess(unpackCommand(archive, staging), m_dir, {});
+                            }};
+        }
         m_steps << Step{QStringLiteral("Finishing"), [this, staging] { finishInstall(staging); }};
     } else {
         for (const QString& tool : spec.toolchains) {

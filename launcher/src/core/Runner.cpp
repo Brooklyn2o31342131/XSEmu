@@ -337,6 +337,69 @@ QList<RunnerSpec> build()
     pc.embed = RunnerSpec::Embed::Docked;
     list << pc;
 
+    RunnerSpec nv;
+    nv.id = QStringLiteral("victory-nvidia");
+    nv.name = QStringLiteral("VIctory-NVIDIA");
+    nv.repo = QStringLiteral("trustno1-coder/VIctory-NVIDIA");
+    nv.badge = QStringLiteral("NVIDIA RTX");
+    nv.summary = QStringLiteral("VIctory fork for NVIDIA RTX, with DLSS and optional frame generation.");
+    nv.licence = QStringLiteral("GPL-3.0");
+    nv.note = QStringLiteral("Starts in Series S mode. DLSS needs NVIDIA's files, which this release does not include. "
+                             "The runner can fetch optional graphics components itself, including the Direct3D 12 runtime on Windows 10.");
+    nv.windowsOnly = true;
+    nv.install = RunnerSpec::Install::ReleaseAsset;
+    nv.releaseTag = QStringLiteral("v2026.11.28.03");
+    nv.assetName = QStringLiteral("victory.exe");
+    nv.assetSha256 = QStringLiteral("1039c044bbb67760323f3abff7d17b924997c82c09a3ed5834eedb2e11528d8f");
+    nv.executable = nv.assetName;
+    nv.launchArgs = {QStringLiteral("play"), QStringLiteral("{gameExe}"), QStringLiteral("--series-s")};
+    nv.environment = {{QStringLiteral("VICTORY_HOME"), QStringLiteral("{runnerDir}")},
+                      {QStringLiteral("VICTORY_GAME_DIR"), QStringLiteral("{gameExeDir}")},
+                      {QStringLiteral("VICTORY_CACHE_DIR"), QStringLiteral("{runnerDir}/cache")},
+                      {QStringLiteral("VICTORY_DATA_DIR"), QStringLiteral("{runnerDir}/data")},
+                      {QStringLiteral("VICTORY_PIPELINE_BOOK"), QStringLiteral("1")},
+                      {QStringLiteral("VICTORY_HOST_WAVE"), QStringLiteral("32")}};
+    nv.clearEnvironment = {QStringLiteral("VICTORY_CONFIG"), QStringLiteral("VICTORY_KEYS")};
+    nv.cacheDir = QStringLiteral("{runnerDir}/cache");
+    nv.precache = {{{QStringLiteral("warm")}, QStringLiteral("victory-warm"), false,
+                    RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Building pipelines"),
+                    {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin")},
+                    QStringLiteral("Play once with VIctory-NVIDIA to record pipelines, then warm up.")}};
+    nv.precacheNote = QStringLiteral("Builds pipelines recorded while playing with VIctory-NVIDIA. Play once before starting a pre-cache.");
+    list << nv;
+
+    RunnerSpec xv;
+    xv.id = QStringLiteral("xvalkyrie");
+    xv.name = QStringLiteral("XValkyrie");
+    xv.repo = QStringLiteral("sammwyy/xvalkyrie");
+    xv.badge = QStringLiteral("Experimental");
+    xv.summary = QStringLiteral("Xbox One and Series compatibility layer. GTA VI playability has not been verified.");
+    xv.licence = QStringLiteral("GPL-3.0");
+    xv.windowsOnly = true;
+    xv.install = RunnerSpec::Install::ReleaseAsset;
+    xv.releaseTag = QStringLiteral("0.0.8");
+    xv.assetName = QStringLiteral("XValkyrie-Win-x86_64-Portable.zip");
+    xv.assetSha256 = QStringLiteral("0b2d50694c0300965847c2fff73ffea69c3f31cd8f0a7c155eb0888799949ecf");
+    xv.executable = QStringLiteral("xvboot.exe");
+    xv.launchArgs = {QStringLiteral("exec"), QStringLiteral("{gameExe}")};
+    list << xv;
+
+    RunnerSpec os;
+    os.id = QStringLiteral("openscarlett");
+    os.name = QStringLiteral("OpenScarlett");
+    os.repo = QStringLiteral("californiaAlmonds/OpenScarlett");
+    os.badge = QStringLiteral("Experimental");
+    os.summary = QStringLiteral("Early alpha for Xbox Series titles. GTA VI playability has not been verified.");
+    os.licence = QStringLiteral("MIT");
+    os.windowsOnly = true;
+    os.install = RunnerSpec::Install::ReleaseAsset;
+    os.releaseTag = QStringLiteral("v0.6.0-alpha");
+    os.assetName = QStringLiteral("OpenScarlett-v0.6.0-alpha-win64.zip");
+    os.assetSha256 = QStringLiteral("9d846a59db9cd2d87d9f531ff2d45b2ddb4b7bf0a6a9a47b3c907769e9090c14");
+    os.executable = QStringLiteral("openscarlett.exe");
+    os.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}")};
+    list << os;
+
     // codec_d's cool_fox at f4b48ad (tree 832b1ea), audited 2026-11-26: avatarmanz's VIctory 7900 XTX
     // plus six commits for a 32 GB RTX 5090 box. The GitHub original is gone, so three copies of the
     // same commit are tried in turn and the commit and tree ids are checked. Built from source only:
