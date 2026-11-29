@@ -63,7 +63,7 @@ private slots:
     void installsReleaseAsset();
     void installsStandaloneExecutable();
     void reinstallKeepsPlacedRuntime();
-    void carryPlacedRuntimeCoversARebuildElsewhere();
+    void copyPlacedRuntimeCoversARebuildElsewhere();
 #ifdef Q_OS_LINUX
     void rejectsDownloadWriteFailure();
 #endif
@@ -645,8 +645,8 @@ void TestRunners::installsStandaloneExecutable()
 // the user placed beside the program is theirs to keep: a reinstall must not send Windows 10 users back
 // to the same missing-file refusal.
 // The same carry-over for a runner rebuilt into another Runners folder: the old folder is deleted in
-// the background once the new copy installs, so the runtime has to move before that happens.
-void TestRunners::carryPlacedRuntimeCoversARebuildElsewhere()
+// the background once the new copy installs, so the runtime is copied across before that happens.
+void TestRunners::copyPlacedRuntimeCoversARebuildElsewhere()
 {
     RunnerSpec spec = *Runners::find(QStringLiteral("victory-nvidia"));
     spec.id = QStringLiteral("carry-runtime-fixture");
@@ -660,10 +660,10 @@ void TestRunners::carryPlacedRuntimeCoversARebuildElsewhere()
     dll.close();
 
     QVERIFY(QDir().mkpath(spec.installDir()));
-    RunnerInstall::carryPlacedRuntime(spec, oldDir);
+    RunnerInstall::copyPlacedRuntime(spec, oldDir);
     const QString carried = QDir(spec.installDir()).filePath(spec.runtimeFile);
     QVERIFY(QFileInfo::exists(carried));
-    QVERIFY(!QFileInfo::exists(placed));
+    QVERIFY(QFileInfo::exists(placed)); // a copy: the old program folder keeps its own for a rollback
 
     // a copy that ships its own file keeps it, and the old folder stays as it was
     QVERIFY(QFile::remove(carried));
@@ -676,7 +676,7 @@ void TestRunners::carryPlacedRuntimeCoversARebuildElsewhere()
     QVERIFY(old.open(QIODevice::WriteOnly));
     old.write("the file the old copy had");
     old.close();
-    RunnerInstall::carryPlacedRuntime(spec, oldDir);
+    RunnerInstall::copyPlacedRuntime(spec, oldDir);
     QVERIFY(QFileInfo::exists(carried));
     QVERIFY(QFileInfo::exists(placed));
     QDir(spec.dataDir()).removeRecursively();
@@ -714,7 +714,8 @@ void TestRunners::reinstallKeepsPlacedRuntime()
     }
     QVERIFY(QFileInfo::exists(placed));
     QVERIFY(QFileInfo::exists(QDir(spec.installDir()).filePath(spec.executable)));
-    QVERIFY(!QFileInfo::exists(spec.installDir() + QStringLiteral(".old")));
+    // the replaced copy is kept for a rollback, with a copy of the runtime too
+    QVERIFY(QFileInfo::exists(QDir(spec.installDir() + QStringLiteral(".old")).filePath(spec.runtimeFile)));
 }
 
 #ifdef Q_OS_LINUX

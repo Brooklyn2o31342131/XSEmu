@@ -767,9 +767,12 @@ bool RunnerManager::startInstall(const QString& id, const RunnerSpec& chosen, QS
             const Rebuild rebuild = *m_rebuild;
             m_rebuild.reset();
             if (ok) {
+                bool carried = true;
                 if (const RunnerSpec* now = this->spec(id))
-                    RunnerInstall::copyPlacedRuntime(*now, rebuild.oldInstallDir);
-                QThreadPool::globalInstance()->start([dir = rebuild.oldDir] { QDir(dir).removeRecursively(); });
+                    carried = RunnerInstall::copyPlacedRuntime(*now, rebuild.oldInstallDir);
+                // a copy that did not land leaves the old folder alone: it still has the only copy
+                if (carried)
+                    QThreadPool::globalInstance()->start([dir = rebuild.oldDir] { QDir(dir).removeRecursively(); });
             } else {
                 // the old copy still works: keep running it from where it was
                 m_settings->setRunnerLocation(id, rebuild.previous);

@@ -574,19 +574,23 @@ void RunnerInstall::ensureRust()
     });
 }
 
-void RunnerInstall::copyPlacedRuntime(const RunnerSpec& spec, const QString& oldInstallDir)
+bool RunnerInstall::copyPlacedRuntime(const RunnerSpec& spec, const QString& oldInstallDir)
 {
     if (spec.runtimeFile.isEmpty())
-        return;
+        return true;
     const QString folder = QFileInfo(spec.runtimeFile).path();
     const QDir from(QDir(oldInstallDir).filePath(folder));
     const QDir to(QDir(spec.installDir()).filePath(folder));
-    // a copy, not a move: the replaced copy is kept for a rollback, and it needs the file as much
+    // a file copy, not a folder rename: the old program folder is kept for a rollback, and the new
+    // Runners folder is usually on another drive, where a directory rename fails
     if (!from.exists() || to.exists())
-        return;
+        return true;
     QDir().mkpath(to.path());
-    for (const QFileInfo& file : from.entryInfoList(QDir::Files | QDir::Hidden | QDir::System))
-        QFile::copy(file.absoluteFilePath(), to.filePath(file.fileName()));
+    for (const QFileInfo& file : from.entryInfoList(QDir::Files | QDir::Hidden | QDir::System)) {
+        if (!QFile::copy(file.absoluteFilePath(), to.filePath(file.fileName())))
+            return false;
+    }
+    return true;
 }
 
 void RunnerInstall::finishInstall(const QString& stagingDir)
