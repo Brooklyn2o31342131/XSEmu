@@ -1091,13 +1091,13 @@ void TestControllers::warmupRefusesWithoutTheRuntime()
     QVERIFY2(w.checkStart(game).isEmpty(), qPrintable(w.checkStart(game)));
 
     qputenv("XSEMU_WINDOWS_BUILD", "19045");
+    const auto unset = qScopeGuard([] { qunsetenv("XSEMU_WINDOWS_BUILD"); });
     const QString why = w.checkStart(game);
     QVERIFY2(why.contains(QStringLiteral("Windows 10")) && why.contains(QStringLiteral("D3D12Core.dll")), qPrintable(why));
     QString error;
     QVERIFY(!w.start(false, game, &error));
     QCOMPARE(error, why);
     QVERIFY(m_gate->isFree());
-    qunsetenv("XSEMU_WINDOWS_BUILD");
 }
 
 // The refusal's sentence is the runtime problem plus one closing line; the problem's own hint already
@@ -1115,6 +1115,7 @@ void TestControllers::launchRefusalForTheMissingRuntimeReadsOnce()
     emu.setRunners(&runners);
 
     qputenv("XSEMU_WINDOWS_BUILD", "19045");
+    const auto unset = qScopeGuard([] { qunsetenv("XSEMU_WINDOWS_BUILD"); });
     const auto check = emu.checkLaunch(game);
     QCOMPARE(check.problem, EmulatorController::LaunchCheck::Problem::RunnerRuntimeMissing);
     QCOMPARE(check.reason, spec->runtimeProblem() + QStringLiteral(" Nothing was started."));
@@ -1123,7 +1124,6 @@ void TestControllers::launchRefusalForTheMissingRuntimeReadsOnce()
     QVERIFY(!emu.start(game, 0, &error));
     QCOMPARE(error, check.reason);
     QVERIFY(m_gate->isFree());
-    qunsetenv("XSEMU_WINDOWS_BUILD");
 }
 
 void TestControllers::nvidiaRunnerPrecachesRecordedPipelines()

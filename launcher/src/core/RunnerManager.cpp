@@ -765,6 +765,8 @@ bool RunnerManager::startInstall(const QString& id, const RunnerSpec& chosen, QS
             const Rebuild rebuild = *m_rebuild;
             m_rebuild.reset();
             if (ok) {
+                if (const RunnerSpec* now = this->spec(id))
+                    RunnerInstall::copyPlacedRuntime(*now, rebuild.oldDir);
                 QThreadPool::globalInstance()->start([dir = rebuild.oldDir] { QDir(dir).removeRecursively(); });
             } else {
                 // the old copy still works: keep running it from where it was

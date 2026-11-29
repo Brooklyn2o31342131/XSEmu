@@ -63,6 +63,7 @@ private slots:
     void installsReleaseAsset();
     void installsStandaloneExecutable();
     void reinstallKeepsPlacedRuntime();
+    void carryPlacedRuntimeCoversARebuildElsewhere();
 #ifdef Q_OS_LINUX
     void rejectsDownloadWriteFailure();
 #endif
@@ -208,15 +209,19 @@ void TestRunners::curatedList()
             QCOMPARE(r.embed, RunnerSpec::Embed::Docked);
         }
     }
-    // only VIctory (DexNom) has a single console: it has no Series S mode, so games that use it run as Series X
+    // two forks take one console: VIctory (DexNom) has no Series S mode, and VIctory-LITE's own 4 GB
+    // launcher always starts a Series S, so games that use either run as that console
     for (const RunnerSpec& r : list) {
         if (r.id == QLatin1String("victory-dexnom"))
             QCOMPARE(r.consoleOnly, QStringLiteral("anaconda"));
+        else if (r.id == QLatin1String("victory-lite"))
+            QCOMPARE(r.consoleOnly, QStringLiteral("lockhart"));
         else
             QVERIFY2(r.consoleOnly.isEmpty(), qPrintable(r.id));
     }
     QVERIFY(!Runners::xsemu().pinsConsole());
     QVERIFY(Runners::find(QStringLiteral("victory-dexnom"))->pinsConsole());
+    QVERIFY(Runners::find(QStringLiteral("victory-lite"))->pinsConsole());
 
     const RunnerSpec* k = Runners::find(QStringLiteral("kelvaroq"));
     QCOMPARE(k->precache.size(), 2);
@@ -341,8 +346,9 @@ void TestRunners::mandyAndVictoryLite()
     QVERIFY(m->supportsPrecache());
     QCOMPARE(m->precache.size(), 2);
     QCOMPARE(RunnerSpec::expand(m->precache.first().args, lockhart).mid(0, 2), (QStringList{QStringLiteral("shaders"), QStringLiteral("--jobs")}));
-    QCOMPARE(RunnerSpec::expand(m->precache.first().args, lockhart).last(), QDir::toNativeSeparators(QStringLiteral("/g/shaders.rpf")));
-    QCOMPARE(m->precache.first().needs, QStringList{QStringLiteral("{gameDir}/shaders.rpf")});
+    QCOMPARE(RunnerSpec::expand(m->precache.first().args, lockhart).last(), QDir::toNativeSeparators(QStringLiteral("/g")));
+    // no need on the shader step: a missing archive would end the warm-up before the pipelines after it
+    QVERIFY(m->precache.first().needs.isEmpty());
     QCOMPARE(RunnerSpec::expand(m->precache.last().args, lockhart).mid(0, 2), (QStringList{QStringLiteral("warm"), QStringLiteral("--used")}));
     QCOMPARE(m->precache.last().parser, QStringLiteral("victory-warm"));
     QCOMPARE(m->precache.last().needs, QStringList{QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin")});
@@ -367,7 +373,11 @@ void TestRunners::mandyAndVictoryLite()
     QCOMPARE(lite->artifacts.first().second, QStringLiteral("victory.exe"));
     QVERIFY(lite->buildNote.contains(QStringLiteral("long build")));
     QVERIFY(lite->note.contains(QStringLiteral("never bundles")));
-    // its own 4 GB command line: always a Series S, as its Play-4GB-VRAM.cmd starts it
+    // its own 4 GB command line: always a Series S, as its Play-4GB-VRAM.cmd starts it, and declared
+    // so the console row is pinned instead of silently ignored
+    QCOMPARE(lite->consoleOnly, QStringLiteral("lockhart"));
+    QVERIFY(lite->pinsConsole());
+    QVERIFY(m->consoleOnly.isEmpty());
     const auto liteTokens = lite->tokens(QStringLiteral("/g"), gameExe, QStringLiteral("T"), QStringLiteral("anaconda"), 0);
     QCOMPARE(RunnerSpec::expand(lite->launchArgs, liteTokens),
              (QStringList{QStringLiteral("run"), QDir::toNativeSeparators(gameExe), QStringLiteral("--console"), QStringLiteral("series-s"), QStringLiteral("--execute")}));
@@ -530,6 +540,7 @@ void TestRunners::recommendation()
     QVERIFY(low.reason.contains(QStringLiteral("GeForce GTX 1650")));
     QVERIFY(low.reason.contains(QStringLiteral("4 GB")));
     QVERIFY(low.reason.contains(QStringLiteral("VIctory-LITE is tuned for a 4 GB VRAM, 16 GB RAM PC")));
+    QVERIFY(low.reason.contains(QStringLiteral("needs hardware mesh shaders")));
     QCOMPARE(Runners::recommend(Runners::kVendorAmd, QStringLiteral("Radeon RX 6600"), vram(6), 16 * kGb, all).runnerId, QStringLiteral("victory-lite"));
     // outside the window (more VRAM, less RAM, a card too small to run the title, none reported) the
     // vendor's own fork applies, and a runner that is not installable is not recommended
@@ -633,6 +644,44 @@ void TestRunners::installsStandaloneExecutable()
 // A runner rebuilt from source or reinstalled replaces its program folder, but the Direct3D 12 runtime
 // the user placed beside the program is theirs to keep: a reinstall must not send Windows 10 users back
 // to the same missing-file refusal.
+// The same carry-over for a runner rebuilt into another Runners folder: the old folder is deleted in
+// the background once the new copy installs, so the runtime has to move before that happens.
+void TestRunners::carryPlacedRuntimeCoversARebuildElsewhere()
+{
+    RunnerSpec spec = *Runners::find(QStringLiteral("victory-nvidia"));
+    spec.id = QStringLiteral("carry-runtime-fixture");
+    spec.runtimeFile = QStringLiteral("D3D12/D3D12Core.dll");
+    const QString oldDir = m_dir.filePath(QStringLiteral("carry-old"));
+    const QString placed = QDir(oldDir).filePath(spec.runtimeFile);
+    QVERIFY(QDir().mkpath(QFileInfo(placed).path()));
+    QFile dll(placed);
+    QVERIFY(dll.open(QIODevice::WriteOnly));
+    dll.write("a stand-in, not Microsoft's file");
+    dll.close();
+
+    QVERIFY(QDir().mkpath(spec.installDir()));
+    RunnerInstall::carryPlacedRuntime(spec, oldDir);
+    const QString carried = QDir(spec.installDir()).filePath(spec.runtimeFile);
+    QVERIFY(QFileInfo::exists(carried));
+    QVERIFY(!QFileInfo::exists(placed));
+
+    // a copy that ships its own file keeps it, and the old folder stays as it was
+    QVERIFY(QFile::remove(carried));
+    QFile shipped(carried);
+    QVERIFY(shipped.open(QIODevice::WriteOnly));
+    shipped.write("the file the new build ships");
+    shipped.close();
+    QVERIFY(QDir().mkpath(QFileInfo(placed).path()));
+    QFile old(placed);
+    QVERIFY(old.open(QIODevice::WriteOnly));
+    old.write("the file the old copy had");
+    old.close();
+    RunnerInstall::carryPlacedRuntime(spec, oldDir);
+    QVERIFY(QFileInfo::exists(carried));
+    QVERIFY(QFileInfo::exists(placed));
+    QDir(spec.dataDir()).removeRecursively();
+}
+
 void TestRunners::reinstallKeepsPlacedRuntime()
 {
     const QString asset = m_dir.filePath(QStringLiteral("keep-runtime.exe"));

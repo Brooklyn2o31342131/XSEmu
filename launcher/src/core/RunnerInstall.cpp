@@ -574,6 +574,21 @@ void RunnerInstall::ensureRust()
     });
 }
 
+void RunnerInstall::copyPlacedRuntime(const RunnerSpec& spec, const QString& oldInstallDir)
+{
+    if (spec.runtimeFile.isEmpty())
+        return;
+    const QString folder = QFileInfo(spec.runtimeFile).path();
+    const QDir from(QDir(oldInstallDir).filePath(folder));
+    const QDir to(QDir(spec.installDir()).filePath(folder));
+    // a copy, not a move: the replaced copy is kept for a rollback, and it needs the file as much
+    if (!from.exists() || to.exists())
+        return;
+    QDir().mkpath(to.path());
+    for (const QFileInfo& file : from.entryInfoList(QDir::Files | QDir::Hidden | QDir::System))
+        QFile::copy(file.absoluteFilePath(), to.filePath(file.fileName()));
+}
+
 void RunnerInstall::finishInstall(const QString& stagingDir)
 {
     const QString app = m_spec.installDir();
@@ -625,18 +640,7 @@ void RunnerInstall::finishInstall(const QString& stagingDir)
         fail(QStringLiteral("Cannot move %1 into place.").arg(m_spec.name));
         return;
     }
-    // the Direct3D 12 runtime the user placed beside the executable is theirs: the new copy gets one
-    // too, because the replaced copy is kept for a rollback and needs it as much
-    if (!m_spec.runtimeFile.isEmpty()) {
-        const QString folder = QFileInfo(m_spec.runtimeFile).path();
-        const QDir from(QDir(old).filePath(folder));
-        const QDir to(QDir(app).filePath(folder));
-        if (from.exists() && !to.exists()) {
-            QDir().mkpath(to.path());
-            for (const QFileInfo& file : from.entryInfoList(QDir::Files | QDir::Hidden | QDir::System))
-                QFile::copy(file.absoluteFilePath(), to.filePath(file.fileName()));
-        }
-    }
+    copyPlacedRuntime(m_spec, old);
     QFile::setPermissions(QDir(app).filePath(executable), QFile::permissions(QDir(app).filePath(executable)) | QFile::ExeOwner);
     // the install record is what makes the runner Installed: a copy without one is not installed
     QSaveFile f(QDir(m_dir).filePath(QStringLiteral("runner.json")));
