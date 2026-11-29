@@ -1088,11 +1088,14 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
         QTimer::singleShot(0, &w, [&w, &s] { RunnerUi::changeLocation(&w, s, QStringLiteral("victory-dexnom"), root(QStringLiteral("Games/Runners"))); });
     }
     if (st == QLatin1String("runners-rollback")) {
+        // the kept copy's card in the middle of the page, with the cards around it
         QTimer::singleShot(0, &w, [&w] {
             QWidget* card = w.findChild<QWidget*>(QStringLiteral("runner-kelvaroq"));
             for (QWidget* parent = card ? card->parentWidget() : nullptr; parent; parent = parent->parentWidget()) {
                 if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
-                    scroll->ensureWidgetVisible(card, 0, 24);
+                    QScrollBar* bar = scroll->verticalScrollBar();
+                    bar->setValue(bar->value() + card->mapTo(scroll->viewport(), QPoint()).y()
+                                  - (scroll->viewport()->height() - card->height()) / 2);
                     break;
                 }
             }
