@@ -664,6 +664,7 @@ void TestRunners::copyPlacedRuntimeCoversARebuildElsewhere()
     const QString carried = QDir(spec.installDir()).filePath(spec.runtimeFile);
     QVERIFY(QFileInfo::exists(carried));
     QVERIFY(QFileInfo::exists(placed)); // a copy: the old program folder keeps its own for a rollback
+    QVERIFY(!QFileInfo::exists(QDir(spec.installDir()).filePath(QStringLiteral("D3D12.part")))); // nothing half-copied
 
     // a copy that ships its own file keeps it, and the old folder stays as it was
     QVERIFY(QFile::remove(carried));
