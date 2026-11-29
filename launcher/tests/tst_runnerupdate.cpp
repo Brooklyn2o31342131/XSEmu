@@ -10,6 +10,7 @@
 #include "RunnerManager.h"
 #include "RunnerUpdate.h"
 #include "app/Services.h"
+#include "pages/RunnerUi.h"
 #include "shell/MainWindow.h"
 #include "theme/Theme.h"
 #include "widgets/Badge.h"
@@ -1196,6 +1197,9 @@ void TestRunnerUpdate::aSourcePickerListsTagsAndCommits()
     QCOMPARE(versions.at(1).commit, m_pin);
     QVERIFY(versions.at(1).tag.isEmpty());
     QVERIFY(versions.at(1).verified());
+    // the picker compares what it shows: "commit 1a2b3c4" against the bare sha in the record
+    QCOMPARE(RunnerUi::versionLabel(*spec, versions.at(0).version()), RunnerUi::versionLabel(*spec, m_tip.left(7)));
+    QCOMPARE(RunnerUi::versionLabel(*spec, versions.at(1).version()), RunnerUi::versionLabel(*spec, m_pin.left(7)));
 
     // picking an older commit builds it instead of the tip the update check found
     QSignalSpy installed(&*manager, &RunnerManager::installFinished);

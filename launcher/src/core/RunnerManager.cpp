@@ -491,6 +491,29 @@ RunnerManager::Target RunnerManager::target(const RunnerSpec& spec, const QStrin
 
 RunnerSpec RunnerManager::updateSpec(const RunnerSpec& spec) const { return specForEntry(spec, m_updates->entry(spec.id)); }
 
+namespace {
+
+// Swaps two directories through a third name: a -> via, b -> a, via -> b. A step that fails puts
+// back what the step before it moved, so either both swapped or neither moved.
+bool swapDirectories(const QString& a, const QString& b, const QString& via)
+{
+    QDir(via).removeRecursively();
+    if (!QDir().rename(a, via))
+        return false;
+    if (!QDir().rename(b, a)) {
+        QDir().rename(via, a);
+        return false;
+    }
+    if (!QDir().rename(via, b)) {
+        QDir().rename(a, b);
+        QDir().rename(via, a);
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
 bool RunnerManager::rollback(const QString& id, QString* error)
 {
     auto refuse = [error](const QString& why) {
@@ -539,9 +562,12 @@ bool RunnerManager::rollback(const QString& id, QString* error)
                                 > 0
                          && record.commit();
     if (!written) {
-        QDir().rename(app, old);
-        QDir().rename(parking, app);
-        return refuse(QStringLiteral("Could not record the rollback of %1.").arg(spec->name));
+        // The record still names the copy the rollback replaced, which the swap above moved to
+        // `old`: swap the two back so status() and the folders agree again.
+        const bool putBack = swapDirectories(app, old, parking);
+        return refuse(putBack ? QStringLiteral("Could not record the rollback of %1, so the version it had is still installed.").arg(spec->name)
+                              : QStringLiteral("Could not record the rollback of %1, and its two copies could not be put back in order; install the version you want again.")
+                                    .arg(spec->name));
     }
     QFile::remove(RunnerInstall::failurePath(id));
     m_errors.remove(id);

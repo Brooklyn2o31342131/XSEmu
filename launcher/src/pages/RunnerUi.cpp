@@ -306,8 +306,9 @@ QWidget* versionRow(Services& s, const RunnerSpec& spec, const RunnerUpdate::Ent
     auto* title = new QHBoxLayout;
     title->setSpacing(8);
     title->addWidget(new Label(label, Label::Style::SmallStrong));
-    const bool installed = label == st.installedVersion;
-    const bool pinned = !spec.custom && label == spec.pinnedVersion();
+    // a source entry is "commit 1a2b3c4" while the record holds the bare sha: compare what is shown
+    const bool installed = label == versionLabel(spec, st.installedVersion);
+    const bool pinned = !spec.custom && label == versionLabel(spec, spec.pinnedVersion());
     if (installed) {
         auto* b = new Badge(QStringLiteral("Installed"), Theme::Tone::Success);
         b->setDotVisible(false);
