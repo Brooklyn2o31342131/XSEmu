@@ -16,9 +16,10 @@
 // with "run 'rustup default stable'".
 struct ToolCheck {
     enum class State {
-        Ready,             // the tool runs here
-        Missing,           // no such tool on this PC
+        Ready,              // the tool runs here
+        Missing,            // no such tool on this PC
         NoDefaultToolchain, // Rust: rustup is there, no toolchain is installed or defaulted
+        MissingWindowsSdk,  // the C++ tools are installed, their Windows SDK is not: linking would fail
     };
     QString tool;   // "rust", "msvc", "git", "cmake", "ninja"
     QString name;   // "Rust", "the Visual Studio C++ build tools"

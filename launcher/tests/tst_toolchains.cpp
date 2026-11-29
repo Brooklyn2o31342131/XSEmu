@@ -12,6 +12,7 @@ private slots:
     void rustWithoutADefaultToolchainSaysWhatToRun();
     void msvcMissingBlocksWhenTheLauncherCannotInstallIt();
     void msvcMissingIsInformativeWhenWingetIsThere();
+    void aSdklessCppInstallBlocksAndAsksForTheSdk();
     void cmakeBlocksItsOwnRunners();
     void probeReadsTheThreeRustStates();
     void probeNeedsTheCppToolsAndTheirSdk();
@@ -112,6 +113,21 @@ void TestToolchains::msvcMissingIsInformativeWhenWingetIsThere()
     QVERIFY(n.blockedIds.isEmpty());
 }
 
+void TestToolchains::aSdklessCppInstallBlocksAndAsksForTheSdk()
+{
+    // winget cannot fix this one: ensureMsvc installs the whole build tools only when they are absent,
+    // so the notice must not promise an automatic repair
+    const ToolchainReport r = reportWith({check(QStringLiteral("rust"), ToolCheck::State::Ready),
+                                          check(QStringLiteral("msvc"), ToolCheck::State::MissingWindowsSdk), check(QStringLiteral("git"), ToolCheck::State::Ready)},
+                                         true);
+    const ToolchainNotice n = noticeFor(r, mandatoryVictory());
+    QVERIFY2(n.text.contains(QStringLiteral("their Windows SDK isn't")), qPrintable(n.text));
+    QVERIFY2(n.text.contains(QStringLiteral("Install the Windows SDK")), qPrintable(n.text));
+    QVERIFY2(!n.text.contains(QStringLiteral("winget")), qPrintable(n.text));
+    QVERIFY2(!n.text.contains(QStringLiteral("Install the Visual Studio C++ build tools")), qPrintable(n.text));
+    QVERIFY(n.blockedIds.contains(QStringLiteral("mandy")));
+}
+
 void TestToolchains::cmakeBlocksItsOwnRunners()
 {
     // the launcher cannot install CMake, so a runner that builds with it waits for the user
@@ -175,10 +191,12 @@ void TestToolchains::probeNeedsTheCppToolsAndTheirSdk()
     };
     m.windowsSdks = [] { return QStringList{QStringLiteral("10.0.26100.0")}; };
     QCOMPARE(probeToolchains({QStringLiteral("msvc")}, m).find(QStringLiteral("msvc"))->state, ToolCheck::State::Ready);
-    // the build tools without a Windows SDK cannot link
+    // the build tools without a Windows SDK cannot link, and that is its own state: the remedy is the
+    // SDK component, not the build tools the launcher would install
     m.windowsSdks = [] { return QStringList(); };
-    const ToolCheck* c = probeToolchains({QStringLiteral("msvc")}, m).find(QStringLiteral("msvc"));
-    QCOMPARE(c->state, ToolCheck::State::Missing);
+    const ToolchainReport sdkless = probeToolchains({QStringLiteral("msvc")}, m);
+    const ToolCheck* c = sdkless.find(QStringLiteral("msvc"));
+    QCOMPARE(c->state, ToolCheck::State::MissingWindowsSdk);
     QVERIFY2(c->detail.contains(QStringLiteral("Windows SDK")), qPrintable(c->detail));
     // and vswhere missing altogether
     m.vswhere = [](const QStringList&) { return ProbeRun{}; };

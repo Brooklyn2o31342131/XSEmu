@@ -613,7 +613,7 @@ QStringList DevLever::states()
         QStringLiteral("runners-custom-not-found"), QStringLiteral("runners-custom-remove-confirm"),
         QStringLiteral("runners-toolchains-ready"), QStringLiteral("runners-toolchains-rust-missing"),
         QStringLiteral("runners-toolchains-rust-no-default"), QStringLiteral("runners-toolchains-msvc-missing"),
-        QStringLiteral("runners-toolchains-msvc-missing-card"),
+        QStringLiteral("runners-toolchains-msvc-missing-card"), QStringLiteral("runners-toolchains-msvc-no-sdk"),
         QStringLiteral("details-runs-with-kelvaroq"),
         QStringLiteral("details-runs-with-picker"), QStringLiteral("details-run-profile"), QStringLiteral("details-artwork"), QStringLiteral("details-artwork-match"),
         QStringLiteral("details-runs-with-dexnom"),
@@ -1058,8 +1058,11 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
             };
             add("git", "Git", ToolCheck::State::Ready);
             const bool msvcMissing = st.startsWith(QLatin1String("runners-toolchains-msvc-missing"));
-            add("msvc", "the Visual Studio C++ build tools", msvcMissing ? ToolCheck::State::Missing : ToolCheck::State::Ready,
-                msvcMissing ? QStringLiteral("the C++ build tools are not installed") : QString());
+            const bool msvcNoSdk = st == QLatin1String("runners-toolchains-msvc-no-sdk");
+            add("msvc", "the Visual Studio C++ build tools",
+                msvcNoSdk ? ToolCheck::State::MissingWindowsSdk : msvcMissing ? ToolCheck::State::Missing : ToolCheck::State::Ready,
+                msvcNoSdk ? QStringLiteral("the build tools are installed, but the Windows SDK is not")
+                          : msvcMissing ? QStringLiteral("the C++ build tools are not installed") : QString());
             add("rust", "Rust",
                 st == QLatin1String("runners-toolchains-rust-missing")       ? ToolCheck::State::Missing
                 : st == QLatin1String("runners-toolchains-rust-no-default")  ? ToolCheck::State::NoDefaultToolchain

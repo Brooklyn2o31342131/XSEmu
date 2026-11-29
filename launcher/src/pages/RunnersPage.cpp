@@ -636,10 +636,15 @@ RunnersPage::RunnersPage(Services& services, QWidget* parent)
         refreshChecked();
         for (RunnerCard* c : std::as_const(m_cards))
             c->refresh();
+        // an update makes a runner build again: what it needs may have changed with it
+        refreshToolchains();
     });
     // the first install makes the button usable, and an uninstall can take the last one away
     connect(&m_s.runners, &RunnerManager::stateChanged, this, [refreshChecked](const QString&) { refreshChecked(); });
-    connect(&m_s.runners, &RunnerManager::catalogChanged, this, [refreshChecked](const QString&) { refreshChecked(); });
+    connect(&m_s.runners, &RunnerManager::catalogChanged, this, [this, refreshChecked](const QString&) {
+        refreshChecked();
+        refreshToolchains();
+    });
 
     connect(&m_s.runners, &RunnerManager::catalogChanged, this, [this](const QString& id) {
         // removed from the catalogue, or changed enough to need a new card: reorder() builds the one
@@ -656,6 +661,9 @@ RunnersPage::RunnersPage(Services& services, QWidget* parent)
             reorder();
         for (RunnerCard* c : std::as_const(m_cards))
             c->refresh();
+        // installing or removing one changes which runners a build would wait on, so the notice and
+        // the blocked cards are taken from the cached probe again rather than left as they were
+        refreshToolchains();
         Q_UNUSED(id);
     });
     // a game or a pre-cache starting or ending changes what a runner may do (Uninstall waits for it)
@@ -738,7 +746,9 @@ void RunnersPage::refreshToolchains()
                     const ToolCheck* check = report.find(tool);
                     if (check && check->state != ToolCheck::State::Ready) {
                         // short enough to sit under the card's actions without wrapping across the panel
-                        const QString shortName = tool == QLatin1String("msvc") ? QStringLiteral("the C++ build tools") : check->name;
+                        const QString shortName = check->state == ToolCheck::State::MissingWindowsSdk
+                                                      ? QStringLiteral("the Windows SDK")
+                                                      : tool == QLatin1String("msvc") ? QStringLiteral("the C++ build tools") : check->name;
                         why = QStringLiteral("Its build needs %1.").arg(shortName);
                         break;
                     }

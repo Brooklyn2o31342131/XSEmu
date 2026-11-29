@@ -135,7 +135,8 @@ ToolchainReport probeToolchains(const QList<QString>& needed, const ProbeMachine
                 c.state = ToolCheck::State::Missing;
                 c.detail = QStringLiteral("the C++ build tools are not installed");
             } else if (machine.windowsSdks && machine.windowsSdks().isEmpty()) {
-                c.state = ToolCheck::State::Missing;
+                // the workload is there but linking would still fail: its own remedy, not the build tools'
+                c.state = ToolCheck::State::MissingWindowsSdk;
                 c.detail = QStringLiteral("the build tools are installed, but the Windows SDK is not");
             } else {
                 c.state = ToolCheck::State::Ready;
@@ -180,9 +181,10 @@ ToolchainNotice noticeFor(const ToolchainReport& report, const QList<RunnerTools
         const ToolCheck* t = report.find(tool);
         const QString list = names.join(QStringLiteral(", "));
         const QString url = toolUrl(tool);
-        if (url.isEmpty() || !installLinks.contains(QStringLiteral("%1|%2").arg(t->name, url)))
-            installLinks << QStringLiteral("%1|%2").arg(t->name, url);
-        const bool blocked = !theLauncherCanInstall(tool) || (!report.winget && tool != QLatin1String("rust"));
+        // the launcher cannot add a Windows SDK to an existing install (ensureMsvc only installs the
+        // whole build tools), so that one is the user's move whatever winget can do
+        const bool blocked = t->state == ToolCheck::State::MissingWindowsSdk || !theLauncherCanInstall(tool)
+                             || (!report.winget && tool != QLatin1String("rust"));
         if (blocked) {
             for (const RunnerTools& runner : runners) {
                 if (runner.tools.contains(tool) && !n.blockedIds.contains(runner.id))
@@ -190,6 +192,16 @@ ToolchainNotice noticeFor(const ToolchainReport& report, const QList<RunnerTools
             }
         }
         anyBlocked = anyBlocked || blocked;
+        if (t->state == ToolCheck::State::MissingWindowsSdk) {
+            // the build tools themselves are fine: the page that fixes this adds the SDK component
+            if (!url.isEmpty() && !installLinks.contains(QStringLiteral("the Windows SDK|%1").arg(url)))
+                installLinks << QStringLiteral("the Windows SDK|%1").arg(url);
+            sentences << sentenceCase(QStringLiteral("%1 are installed, but their Windows SDK isn't, so %2 can't be built on this PC until it is added.")
+                                          .arg(t->name, list));
+            continue;
+        }
+        if (!url.isEmpty() && !installLinks.contains(QStringLiteral("%1|%2").arg(t->name, url)))
+            installLinks << QStringLiteral("%1|%2").arg(t->name, url);
         if (tool == QLatin1String("rust")) {
             // The launcher builds with its own Rust (RunnerInstall::ensureRust downloads rustup when
             // its copy is not there), so this never stops a build; it explains what the build will do.
