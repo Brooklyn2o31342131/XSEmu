@@ -3,6 +3,8 @@
 // The check runs over HTTP against a local stand-in for the REST API, its answers are cached on disk
 // with their time, and an update is a deliberate install that keeps the working copy until the new one
 // has passed its check.
+#include "AppSettings.h"
+#include "CustomRunner.h"
 #include "Paths.h"
 #include "Runner.h"
 #include "RunnerManager.h"
@@ -179,6 +181,7 @@ private slots:
     void theConfirmationInstallsOnlyTheVersionItShowed();
     void aReinstallShowsTheTargetItWillInstall();
     void aRepairKeepsTheInstalledRelease();
+    void aCustomRunnerIsNeverOfferedAnUpstreamCommit();
 
 private:
     // A manager with no cached answers, pointed at the local API.
@@ -881,6 +884,40 @@ void TestRunnerUpdate::aReinstallShowsTheTargetItWillInstall()
     QVERIFY2(anyContains(shown(dialog), QStringLiteral("changed")), qPrintable(shown(dialog).join(QLatin1Char('|'))));
     QVERIFY(s.runners.busyId().isEmpty());
     QMetaObject::invokeMethod(dialog, "dismiss");
+}
+
+void TestRunnerUpdate::aCustomRunnerIsNeverOfferedAnUpstreamCommit()
+{
+    clearInstalledRecords();
+    auto manager = freshManager();
+    AppSettings settings(m_dir.filePath(QStringLiteral("custom-runner-settings.ini")));
+    const QString repo = QStringLiteral("fixture/victorycustom");
+    const QJsonObject source{{QStringLiteral("commit"), m_pin},
+                             {QStringLiteral("tree"), QString(40, QLatin1Char('b'))},
+                             {QStringLiteral("needsTables"), false}};
+    settings.setCustomRunner(repo, source.toVariantMap());
+    manager->setSettings(&settings);
+    const auto custom = CustomRunner::victory(repo, source);
+    QVERIFY(custom);
+    QCOMPARE(manager->spec(custom->id)->installDir(), custom->installDir());
+    QVERIFY(custom->custom);
+    installedRecord(*custom, m_pin.left(7));
+    QCOMPARE(manager->status(custom->id).state, RunnerManager::State::Installed);
+
+    // a custom runner is the commit the user imported: the check never asks its repository
+    m_github.routes.insert(QStringLiteral("/repos/fixture/victorycustom/commits?per_page=1"), {200, commitsBody(m_tip)});
+    QVERIFY(!manager->checkForUpdates());
+    QVERIFY2(m_github.asked.isEmpty(), qPrintable(m_github.asked.join(QLatin1Char('|'))));
+
+    // and even an answer cached by a launcher that did ask it is not offered as an update
+    RunnerUpdate::Entry newer;
+    newer.kind = RunnerUpdate::Kind::Commit;
+    newer.commit = m_tip;
+    manager->updates().simulateForScreenshot({{custom->id, newer}}, QDateTime::currentDateTime());
+    const RunnerManager::Status st = manager->status(custom->id);
+    QVERIFY(st.updateVersion.isEmpty());
+    QVERIFY(!st.updateFromUpstream);
+    QCOMPARE(st.state, RunnerManager::State::Installed);
 }
 
 void TestRunnerUpdate::aRepairKeepsTheInstalledRelease()

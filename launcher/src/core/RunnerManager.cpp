@@ -438,8 +438,9 @@ RunnerManager::Status RunnerManager::status(const QString& id) const
 RunnerManager::Target RunnerManager::target(const RunnerSpec& spec, const QString& installed) const
 {
     Target want;
-    if (spec.isBuiltIn() || !spec.isPinned())
-        return want; // nothing on this PC to install: no update can be offered either
+    if (spec.isBuiltIn() || spec.custom || !spec.isPinned())
+        return want; // nothing on this PC to install: no update can be offered either, and a custom
+                     // runner only ever installs the commit it was imported at
     const QString pin = spec.pinnedVersion();
     if (installed.isEmpty()) {
         // a record without a version (an old or hand-edited install): the pin is the only version known
@@ -522,7 +523,10 @@ bool RunnerManager::checkForUpdates()
 {
     QList<const RunnerSpec*> installed;
     for (const RunnerSpec* runner : specs()) {
-        if (runner->isBuiltIn() || runner->repo.isEmpty() || !hasInstall(runner->id))
+        // A runner the user added is the exact commit they imported: its build scripts, pre-cache
+        // commands and CLI contract were read from that commit, so a newer upstream commit is never
+        // offered for it (target() refuses one too, for a cache written before this rule).
+        if (runner->isBuiltIn() || runner->custom || runner->repo.isEmpty() || !hasInstall(runner->id))
             continue;
         installed << runner;
     }
