@@ -811,7 +811,8 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
             // a user-added VIctory fork, installed: its pre-cache steps come from the source-build spec
             const QJsonObject source{{QStringLiteral("commit"), QStringLiteral("64bd58f5fb794216894bc0e33e03a3a64d19c347")},
                                      {QStringLiteral("tree"), QStringLiteral("34844940e7b4325f8c7cc5a202b29460d29cfa74")},
-                                     {QStringLiteral("needsTables"), false}};
+                                     {QStringLiteral("needsTables"), false},
+                                     {QStringLiteral("precache"), QStringLiteral("warm")}};
             s.settings.setCustomRunner(QStringLiteral("fixture/VIctory"), source.toVariantMap());
             s.runners.setSettings(&s.settings);
             // the id is derived from the repository: take the one custom spec the list gained
@@ -1029,14 +1030,15 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
         const QString xtx = QStringLiteral("victory-7900xtx");
         if (st == QLatin1String("runners-options")) {
             // its card's own switch, scrolled into view: the fork's light estimate, off as the fork has it
-            if (QWidget* toggle = w.findChild<QWidget*>(QStringLiteral("option-victory-7900xtx-ambient"))) {
-                for (QScrollArea* area : w.findChildren<QScrollArea*>()) {
+            QTimer::singleShot(350, &w, [&w] {
+                QWidget* toggle = w.findChild<QWidget*>(QStringLiteral("option-victory-7900xtx-ambient"));
+                for (QScrollArea* area : toggle ? w.findChildren<QScrollArea*>() : QList<QScrollArea*>()) {
                     if (area->isAncestorOf(toggle)) {
-                        area->ensureWidgetVisible(toggle, 0, 240);
+                        area->ensureWidgetVisible(toggle, 0, 180);
                         break;
                     }
                 }
-            }
+            });
         }
         if (st == QLatin1String("runners-building")) {
             RunnerManager::Status b;
@@ -1137,6 +1139,19 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
             if (auto* picker = w.findChild<RunsWithSelector*>(QStringLiteral("warmupRunner")))
                 picker->openPicker();
         });
+    if (st == QLatin1String("saves-custom-runner")) {
+        // the custom runner's card sorts after the curated ones: bring it, and its slot, into view
+        QTimer::singleShot(350, &w, [&w] {
+            auto* page = w.findChild<SavesPage*>();
+            auto* scroll = page ? page->findChild<QScrollArea*>() : nullptr;
+            if (!scroll)
+                return;
+            for (QWidget* card : page->findChildren<QWidget*>()) {
+                if (card->objectName().startsWith(QLatin1String("saveRunner-custom-")))
+                    scroll->ensureWidgetVisible(card, 0, 32);
+            }
+        });
+    }
     if (st == QLatin1String("details-runs-with-victory"))
         QTimer::singleShot(0, &w, [&w] {
             // the runner's card sits below the overrides: the grab shows it, not the top of the page

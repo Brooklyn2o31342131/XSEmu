@@ -631,7 +631,11 @@ void RunnersPage::reorder()
     QList<RunnerCard*> here;
     QList<RunnerCard*> available;
     for (const RunnerSpec* r : RunnerUi::displayOrder(m_s, m_busy)) {
-        (m_onPc.contains(r->id) ? here : available) << m_cards.value(r->id);
+        // a runner the catalogue gained after this page was built has no card yet
+        auto card = m_cards.constFind(r->id);
+        if (card == m_cards.cend())
+            card = m_cards.insert(r->id, new RunnerCard(m_s, *r));
+        (m_onPc.contains(r->id) ? here : available) << *card;
     }
     m_installedCount->setText(QString::number(here.size()));
     m_availableCount->setText(QString::number(available.size()));

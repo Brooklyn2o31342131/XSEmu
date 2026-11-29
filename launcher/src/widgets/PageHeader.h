@@ -21,10 +21,16 @@ public:
     void addLeading(QWidget* w); // above the title (a back link)
     void setBottomSpacing(int px);
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
 private:
     QVBoxLayout* m_outer;
     QVBoxLayout* m_leading;
     QHBoxLayout* m_row;
+    QWidget* m_actions;
+    QHBoxLayout* m_actionsRow;
     Label* m_title;
     Label* m_subtitle;
+    bool m_stacked = false;
 };

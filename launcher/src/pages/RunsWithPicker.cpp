@@ -282,8 +282,9 @@ QSize RunsWithSelector::sizeHint() const
     const int name = QFontMetrics(Theme::font(14, 600)).horizontalAdvance(spec ? spec->name : QString());
     const QString tail = trailing();
     const int tailW = tail.isEmpty() ? 0 : 6 + QFontMetrics(Theme::font(12)).horizontalAdvance(tail);
-    // the name and the "Default" tail end 8 px before the chevron, so neither runs under it
-    return {label + 8 + 8 + 16 + 6 + name + tailW + 8 + 12 + 10, 28};
+    // the name and the "Default" tail end 8 px before the chevron, so neither runs under it; the
+    // extra 4 px keeps the last glyph and the tail off the elide threshold at the hint width
+    return {label + 8 + 8 + 16 + 6 + name + tailW + 8 + 12 + 10 + 4, 28};
 }
 
 // The runner's glyph colour: the GPU vendor it is built for, else the quiet text colour.

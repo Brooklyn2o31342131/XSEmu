@@ -428,6 +428,15 @@ public:
     }
     QVBoxLayout* left() const { return m_left; }
     QVBoxLayout* right() const { return m_right; }
+    // The scroll area asks for this widget's minimum: report one column's, not both, so the page can
+    // be narrower than two cards and resizeEvent() gets the chance to stack them.
+    QSize minimumSizeHint() const override
+    {
+        const QSize one = m_box->direction() == QBoxLayout::LeftToRight
+                              ? QSize(qMax(m_left->minimumSize().width(), m_right->minimumSize().width()), QWidget::minimumSizeHint().height())
+                              : QWidget::minimumSizeHint();
+        return one;
+    }
 
 protected:
     void resizeEvent(QResizeEvent* e) override
@@ -550,6 +559,8 @@ GameDetailsPage::GameDetailsPage(Services& services, QWidget* parent)
     bh->addWidget(m_primary);
     bh->addWidget(m_secondary);
     bh->addSpacing(12);
+    m_gameCard->setObjectName(QStringLiteral("gameCard"));
+    m_cacheCard->setObjectName(QStringLiteral("cacheCard"));
     m_state->setObjectName(QStringLiteral("stateBadge"));
     bh->addWidget(m_state);
     bh->addStretch(1);
