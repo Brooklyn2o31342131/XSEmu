@@ -55,6 +55,10 @@ public:
         QString updateVersion;
         bool updateFromUpstream = false; // a newer release or commit from the runner's own repository
         bool updateVerified = true;      // the release published a SHA-256 (a commit id is its own check)
+        // A repair installs the version a left-over copy already has, when that is newer than the pin
+        // and this launcher can make it again; empty when a repair takes the pin.
+        QString repairVersion;
+        bool repairVerified = true;
         QDateTime updateCheckedAt;       // the last clean upstream check, for the page's small line
         bool updateCheckFailed = false;  // that check could not ask everyone; said quietly
     };
@@ -157,12 +161,14 @@ private:
     Target target(const RunnerSpec& spec, const QString& installed) const;
     // The spec with the cached upstream release or commit where the pin would be.
     RunnerSpec updateSpec(const RunnerSpec& spec) const;
-    // The spec that installs this exact version again (a rebuild in another folder keeps what is
-    // installed, even when it is newer than the pin): false when this launcher cannot make it again.
+    // True when this launcher can install this exact version again: the pin, or the release or commit
+    // the update check cached for it.
+    bool isKnownVersion(const RunnerSpec& spec, const QString& version) const;
+    // The spec that installs this exact version again (a repair and a rebuild keep what is installed,
+    // even when it is newer than the pin): false when this launcher cannot make it again.
     bool specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const;
-    // install(), resolved against installedVersion rather than the record where it now lives; a
-    // rebuild keeps that version when keepInstalledVersion is set instead of taking a newer one.
-    bool installVersion(const QString& id, const QString& installedVersion, bool keepInstalledVersion, QString* error);
+    // install(), resolved against installedVersion rather than the record where it now lives.
+    bool installVersion(const QString& id, const QString& installedVersion, QString* error);
 
     void applyLocations();
     void setLocation(const QString& id, const QString& folder);

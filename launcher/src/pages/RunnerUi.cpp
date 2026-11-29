@@ -175,16 +175,19 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     const bool update = st.state == RunnerManager::State::UpdateAvailable;
     // what install() will take, also when a failed copy is being repaired: the dialog names it
     const bool newer = !st.updateVersion.isEmpty();
+    const bool repair = !newer && !st.repairVersion.isEmpty();
     const bool upstream = st.updateFromUpstream;
-    const QString target = newer ? st.updateVersion : spec->pinnedVersion();
+    const QString target = newer ? st.updateVersion : repair ? st.repairVersion : spec->pinnedVersion();
     auto* d = new Dialog(window, 520);
     d->setIcon(QStringLiteral("download"), int(Theme::Tone::Accent));
     d->setTitle(QStringLiteral("%1 %2?").arg(update ? QStringLiteral("Update") : QStringLiteral("Install"), spec->name));
     auto* lead = new Label(spec->custom ? QStringLiteral("This project and its dependencies can run code during the build. Continue only if you trust the pinned source.")
                                        : build ? (newer ? QStringLiteral("XSEmu Launcher fetches the newer source and builds it on this PC; the copy you have keeps working until that finishes.")
+                                               : repair ? QStringLiteral("XSEmu Launcher builds the version you have again on this PC; what is left of it keeps working until that finishes.")
                                                         : QStringLiteral("XSEmu Launcher downloads the pinned source and builds it on this PC."))
                                                : (newer ? QStringLiteral("XSEmu Launcher downloads the newer release and checks it before it replaces the copy you have.")
-                                                        : QStringLiteral("XSEmu Launcher downloads the pinned release and checks it against its SHA-256 before anything runs.")),
+                                                  : repair ? QStringLiteral("XSEmu Launcher downloads the version you have again and checks it before it replaces what is left.")
+                                                           : QStringLiteral("XSEmu Launcher downloads the pinned release and checks it against its SHA-256 before anything runs.")),
                            Label::Style::Small, Theme::Role::Text2);
     lead->setWordWrap(true);
     d->body()->addWidget(lead);
@@ -196,15 +199,16 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     g->setHorizontalSpacing(16);
     g->setVerticalSpacing(8);
     QList<QPair<QString, QString>> rows{{QStringLiteral("Source"), QStringLiteral("github.com/%1").arg(spec->repo)},
-                                        {build ? (newer ? QStringLiteral("New commit") : QStringLiteral("Pinned commit"))
-                                               : (newer ? QStringLiteral("New release") : QStringLiteral("Pinned release")),
+                                        {build ? (newer ? QStringLiteral("New commit") : repair ? QStringLiteral("Installed commit") : QStringLiteral("Pinned commit"))
+                                               : (newer ? QStringLiteral("New release") : repair ? QStringLiteral("Installed release") : QStringLiteral("Pinned release")),
                                          target},
                                         {QStringLiteral("Licence"), spec->custom ? QStringLiteral("See the source repository") : spec->licence}};
     if (build)
         rows << qMakePair(QStringLiteral("Build time"), QStringLiteral("Not measured yet"));
-    else if (upstream)
-        rows << qMakePair(QStringLiteral("Integrity"), st.updateVerified ? QStringLiteral("Verified \u00B7 the release publishes its SHA-256")
-                                                                         : QStringLiteral("Unverified \u00B7 no SHA-256 published"));
+    else if (upstream || repair)
+        rows << qMakePair(QStringLiteral("Integrity"), (upstream ? st.updateVerified : st.repairVerified)
+                                                         ? QStringLiteral("Verified \u00B7 the release publishes its SHA-256")
+                                                         : QStringLiteral("Unverified \u00B7 no SHA-256 published"));
     else
         rows << qMakePair(QStringLiteral("SHA-256"), spec->assetSha256.left(16) + QStringLiteral("\u2026"));
     rows << qMakePair(QStringLiteral("Installs to"), QDir::toNativeSeparators(spec->dataDir()));
@@ -216,7 +220,7 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
         g->addWidget(v, i, 1, Qt::AlignRight);
     }
     d->body()->addWidget(table);
-    if (upstream && !st.updateVerified) {
+    if ((upstream && !st.updateVerified) || (repair && !st.repairVerified)) {
         d->body()->addSpacing(10);
         d->body()->addWidget(new InfoNote(QStringLiteral("This release publishes no SHA-256, so the download cannot be checked against the publisher's hash. "
                                                          "XSEmu Launcher still keeps your working copy until the new one is unpacked and its program is found."),
@@ -250,13 +254,8 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     auto* go = new Button(build ? QStringLiteral("Build and install") : QStringLiteral("Download and install"), Button::Variant::Primary, Button::Size::Small, QStringLiteral("download"));
     go->setObjectName(QStringLiteral("confirmInstall"));
     QObject::connect(go, &Button::clicked, d, [d, &s, runnerId, st, lead, confirmed = std::move(confirmed)] {
-        if (confirmed) {
-            d->dismiss();
-            confirmed();
-            return;
-        }
-        // exactly the update this dialog showed: a check that found something else meanwhile refuses,
-        // rather than installing a release the person never saw
+        // exactly the version this dialog showed: a check that found something else meanwhile refuses,
+        // rather than installing a release the person never saw. confirmed() follows a started install.
         QString error;
         if (!s.runners.installConfirmed(runnerId, st, &error)) {
             lead->setText(error);
@@ -264,6 +263,8 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
             return;
         }
         d->dismiss();
+        if (confirmed)
+            confirmed();
     });
     d->addButton(go);
     d->open();

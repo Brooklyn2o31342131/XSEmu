@@ -178,6 +178,7 @@ private slots:
     void theCheckButtonFollowsTheFirstInstall();
     void theConfirmationInstallsOnlyTheVersionItShowed();
     void aReinstallShowsTheTargetItWillInstall();
+    void aRepairKeepsTheInstalledRelease();
 
 private:
     // A manager with no cached answers, pointed at the local API.
@@ -880,6 +881,55 @@ void TestRunnerUpdate::aReinstallShowsTheTargetItWillInstall()
     QVERIFY2(anyContains(shown(dialog), QStringLiteral("changed")), qPrintable(shown(dialog).join(QLatin1Char('|'))));
     QVERIFY(s.runners.busyId().isEmpty());
     QMetaObject::invokeMethod(dialog, "dismiss");
+}
+
+void TestRunnerUpdate::aRepairKeepsTheInstalledRelease()
+{
+    auto manager = freshManager();
+    const RunnerSpec* spec = Runners::find(installId());
+    installedRecord(*spec, QStringLiteral("v0.2.2"));
+    const QString route = QStringLiteral("/repos/stellarr-studio/kelvaroq/releases/latest");
+    m_github.routes.insert(route, {200, releaseBody(QStringLiteral("v0.2.2"),
+                                                    {releaseAsset(QStringLiteral("kelvaroq-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString(), sha256(m_engineNew))})});
+    QSignalSpy checked(&manager->updates(), &RunnerUpdate::finished);
+    QVERIFY(manager->checkForUpdates());
+    QVERIFY(checked.wait(15000));
+    QCOMPARE(manager->updates().entry(installId()).tag, QStringLiteral("v0.2.2"));
+
+    // its program is gone: a left-over copy at an upstream release, newer than the pin
+    QVERIFY(QFile::remove(QDir(spec->installDir()).filePath(spec->executable)));
+    const RunnerManager::Status broken = manager->status(installId());
+    QCOMPARE(broken.state, RunnerManager::State::Failed);
+    QVERIFY(broken.updateVersion.isEmpty());
+    QCOMPARE(broken.repairVersion, QStringLiteral("v0.2.2"));
+
+    Services s;
+    s.settings.setFirstLaunchDone(true);
+    MainWindow w(s);
+    w.resize(1280, 800);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.showPage(Page::Runners);
+    QApplication::processEvents();
+    QWidget* card = w.findChild<QWidget*>(QStringLiteral("runner-") + installId());
+    QVERIFY(card);
+    auto* reinstall = card->findChild<QAbstractButton*>(QStringLiteral("install-") + installId());
+    QVERIFY(reinstall && reinstall->isVisibleTo(card));
+    QTest::mouseClick(reinstall, Qt::LeftButton);
+    QApplication::processEvents();
+    Dialog* dialog = w.findChild<Dialog*>();
+    QVERIFY(dialog && dialog->isVisible());
+    const QStringList texts = shown(dialog);
+    QVERIFY2(anyContains(texts, QStringLiteral("Installed release")), qPrintable(texts.join(QLatin1Char('|'))));
+    QVERIFY2(anyContains(texts, QStringLiteral("v0.2.2")), qPrintable(texts.join(QLatin1Char('|'))));
+    QSignalSpy repaired(&s.runners, &RunnerManager::installFinished);
+    QTest::mouseClick(dialog->findChild<QAbstractButton*>(QStringLiteral("confirmInstall")), Qt::LeftButton);
+    QVERIFY(repaired.wait(30000));
+    QVERIFY2(repaired.first().at(1).toBool(), qPrintable(repaired.first().at(2).toString()));
+    const RunnerManager::Status st = s.runners.status(installId());
+    QCOMPARE(st.installedVersion, QStringLiteral("v0.2.2")); // the release it had, not the older pin
+    QCOMPARE(st.state, RunnerManager::State::Installed);
+    QVERIFY(QFileInfo::exists(st.executable));
 }
 
 QTEST_MAIN(TestRunnerUpdate)

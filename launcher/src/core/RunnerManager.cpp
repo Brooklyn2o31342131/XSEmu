@@ -202,7 +202,7 @@ bool RunnerManager::relocate(const QString& id, const QString& folder, Relocatio
             return refuse(QStringLiteral("%1 is installed at %2, which this launcher can no longer install. Check for updates, or move it instead of rebuilding.").arg(spec->name, installed));
         m_rebuild = Rebuild{id, m_settings->runnerLocations().value(id), from, installed};
         setLocation(id, target);
-        if (!installVersion(id, installed, true, error)) {
+        if (!installVersion(id, installed, error)) {
             m_settings->setRunnerLocation(id, m_rebuild->previous);
             m_rebuild.reset();
             return false;
@@ -398,6 +398,12 @@ RunnerManager::Status RunnerManager::status(const QString& id) const
         s.updateVersion = want.version;
         s.updateFromUpstream = want.upstream;
         s.updateVerified = want.verified;
+        const RunnerUpdate::Entry entry = m_updates->entry(spec->id);
+        if (want.version.isEmpty() && !s.installedVersion.isEmpty()
+            && s.installedVersion.compare(spec->pinnedVersion(), Qt::CaseInsensitive) != 0 && isKnownVersion(*spec, s.installedVersion)) {
+            s.repairVersion = s.installedVersion;
+            s.repairVerified = entry.version().compare(s.installedVersion, Qt::CaseInsensitive) == 0 ? entry.verified() : true;
+        }
     }
     if (!rec.isEmpty() && !QFileInfo::exists(s.executable)) {
         s.state = State::Failed;
@@ -474,29 +480,25 @@ RunnerSpec RunnerManager::updateSpec(const RunnerSpec& spec) const
 
 bool RunnerManager::hasInstall(const QString& id) const { return !installRecord(id).isEmpty(); }
 
-bool RunnerManager::specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const
+bool RunnerManager::isKnownVersion(const RunnerSpec& spec, const QString& version) const
 {
     if (version.isEmpty())
         return false;
-    const RunnerUpdate::Entry entry = m_updates->entry(spec.id);
-    if (spec.install == RunnerSpec::Install::BuildFromSource) {
-        if (entry.kind == RunnerUpdate::Kind::Commit && !entry.commit.isEmpty()
-            && (entry.commit.startsWith(version, Qt::CaseInsensitive) || version.startsWith(entry.commit, Qt::CaseInsensitive))) {
-            *out = updateSpec(spec);
-            return true;
-        }
-    } else {
-        const QString latest = entry.version();
-        if (!latest.isEmpty() && latest.compare(version, Qt::CaseInsensitive) == 0) {
-            *out = updateSpec(spec);
-            return true;
-        }
-    }
-    if (spec.pinnedVersion().compare(version, Qt::CaseInsensitive) == 0) {
-        *out = spec;
+    if (spec.pinnedVersion().compare(version, Qt::CaseInsensitive) == 0)
         return true;
-    }
-    return false;
+    const RunnerUpdate::Entry entry = m_updates->entry(spec.id);
+    if (spec.install == RunnerSpec::Install::BuildFromSource)
+        return entry.kind == RunnerUpdate::Kind::Commit && !entry.commit.isEmpty()
+               && (entry.commit.startsWith(version, Qt::CaseInsensitive) || version.startsWith(entry.commit, Qt::CaseInsensitive));
+    return !entry.version().isEmpty() && entry.version().compare(version, Qt::CaseInsensitive) == 0;
+}
+
+bool RunnerManager::specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const
+{
+    if (!isKnownVersion(spec, version))
+        return false;
+    *out = spec.pinnedVersion().compare(version, Qt::CaseInsensitive) == 0 ? spec : updateSpec(spec);
+    return true;
 }
 
 bool RunnerManager::checkForUpdates()
@@ -533,14 +535,15 @@ QString RunnerManager::busyId() const
 
 bool RunnerManager::install(const QString& id, QString* error)
 {
-    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), false, error);
+    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), error);
 }
 
 bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed, QString* error)
 {
     const Status now = status(id);
     if (now.updateVersion != confirmed.updateVersion || now.updateFromUpstream != confirmed.updateFromUpstream
-        || now.updateVerified != confirmed.updateVerified) {
+        || now.updateVerified != confirmed.updateVerified || now.repairVersion != confirmed.repairVersion
+        || now.repairVerified != confirmed.repairVerified) {
         if (error)
             *error = QStringLiteral("The update changed since this window opened. Close it and choose Update again to see what will be installed.");
         return false;
@@ -548,7 +551,7 @@ bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed,
     return install(id, error);
 }
 
-bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, bool keepInstalledVersion, QString* error)
+bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, QString* error)
 {
     auto refuse = [error](const QString& why) {
         if (error)
@@ -575,8 +578,9 @@ bool RunnerManager::installVersion(const QString& id, const QString& installedVe
     RunnerSpec chosen;
     if (want.upstream) {
         chosen = updateSpec(*spec);
-    } else if (keepInstalledVersion && !installedVersion.isEmpty() && specForVersion(*spec, installedVersion, &chosen)) {
-        // the copy a rebuild in another folder has to keep, even when it is newer than the pin
+    } else if (!installedVersion.isEmpty() && specForVersion(*spec, installedVersion, &chosen)) {
+        // a repair or a rebuild keeps the version the copy has when this launcher can make it again,
+        // so a copy newer than the pin is not silently replaced by it
     } else {
         chosen = *spec;
     }
