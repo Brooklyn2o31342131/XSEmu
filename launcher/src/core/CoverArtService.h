@@ -188,6 +188,7 @@ private:
         bool search = true;   // false: use the match this job carries, spend no search request
         bool pinned = false;  // the user chose this match
         bool missingOnly = false; // fetch only the kinds this title has no file for
+        bool bypassCache = false; // the user asked for fresh answers (Refresh artwork)
     };
 
     void enqueue(const Job& job);

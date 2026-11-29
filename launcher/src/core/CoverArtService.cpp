@@ -490,6 +490,7 @@ void CoverArtService::refresh(const Game& game)
     m_failures.remove(game.titleId());
     const CoverCache::Entry e = m_cache.entry(game.titleId());
     Job job{game, {}};
+    job.bypassCache = true; // "Refresh artwork" means ask, not reuse what this PC already has
     if (e.gameId > 0) {
         job.search = false;
         job.pinned = e.pinned;
@@ -700,7 +701,9 @@ bool CoverArtService::retryOnFallback(QNetworkReply* reply, std::function<void()
     if (status != 0 && status < 500)
         return false;
     const QUrl next = fallbackBase();
-    if (m_fallbackActive || next.isEmpty())
+    if (next.isEmpty())
+        return false;
+    if (m_fallbackActive && reply->url().host() == next.host())
         return false;
     m_fallbackActive = true;
     qWarning("cover art: %s failed (HTTP %d); using %s for the rest of this run",
@@ -712,7 +715,7 @@ bool CoverArtService::retryOnFallback(QNetworkReply* reply, std::function<void()
 void CoverArtService::startSearch()
 {
     const QUrl url = searchUrl(base(), searchTerm(m_job.game));
-    if (cachedAnswer(url, this, [this](int status, const QByteArray& body) { onSearch(status, body, QString()); }))
+    if (!m_job.bypassCache && cachedAnswer(url, this, [this](int status, const QByteArray& body) { onSearch(status, body, QString()); }))
         return;
     QNetworkReply* reply = apiGet(url);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
@@ -770,7 +773,7 @@ void CoverArtService::fetchKind(size_t index)
         }
     }
     const QUrl url = artUrl(base(), kind, m_found.gameId);
-    if (cachedAnswer(url, this, [this, index, url](int status, const QByteArray& body) { onArt(index, url, status, body, QString()); }))
+    if (!m_job.bypassCache && cachedAnswer(url, this, [this, index, url](int status, const QByteArray& body) { onArt(index, url, status, body, QString()); }))
         return;
     QNetworkReply* reply = apiGet(url);
     connect(reply, &QNetworkReply::finished, this, [this, reply, index, url] {
@@ -849,15 +852,23 @@ void CoverArtService::finishCurrent()
     e.custom = old.custom;
     const QDir dir(m_cache.dir());
     bool kept = false;
+    bool stale = false;
     for (CoverCache::Kind kind : CoverCache::kKinds) {
         if (!m_staged[size_t(kind)]) {
             // Not fetched this time: a kind the lookup skipped keeps its image, a kind SteamGridDB
-            // had nothing for (or that was turned off) loses it.
+            // had nothing for (or that was turned off) loses it, and a file that is no longer on
+            // disk (the cache was cleared under this job) is not art any more.
             if (e.file(kind).isEmpty()) {
                 e.authors[size_t(kind)].clear();
-            } else {
-                e.authors[size_t(kind)] = old.authors[size_t(kind)];
+                continue;
             }
+            if (!QFileInfo(dir.filePath(e.file(kind))).isFile()) {
+                e.file(kind).clear();
+                e.authors[size_t(kind)].clear();
+                stale = true;
+                continue;
+            }
+            e.authors[size_t(kind)] = old.authors[size_t(kind)];
             continue;
         }
         QString& name = e.file(kind);
@@ -879,8 +890,8 @@ void CoverArtService::finishCurrent()
         e.authors[size_t(kind)] = old.authors[size_t(kind)];
         kept = true;
     }
-    if (kept)
-        e.fetchedAt = {};
+    if (kept || stale)
+        e.fetchedAt = {}; // ask again next time rather than call an incomplete entry cached art
     for (CoverCache::Kind kind : CoverCache::kKinds) {
         const QString was = old.fetched[size_t(kind)];
         if (!was.isEmpty() && was != e.file(kind))

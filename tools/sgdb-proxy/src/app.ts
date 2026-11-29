@@ -53,6 +53,11 @@ function fail(status: number, message: string, headers: Record<string, string> =
   return json(status, { success: false, errors: [message] }, headers);
 }
 
+// A 404 is held for a day whatever the route's own TTL is, so downstream caches must be told that.
+function cacheHeaders(status: number, ttl: number): Record<string, string> {
+  return { "cache-control": `public, max-age=${status === 404 ? NOT_FOUND_TTL_S : ttl}` };
+}
+
 export function normalizeTerm(term: string): string {
   return term.normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
 }
@@ -122,15 +127,16 @@ export function createApp(options: AppOptions = {}): (request: Request) => Promi
 
   async function upstreamGet(url: string): Promise<Response> {
     let res: Response;
+    let body: string;
     try {
       res = await doFetch(url, {
         headers: { authorization: `Bearer ${apiKey}`, accept: "application/json", "user-agent": "xsemu-sgdb-proxy" },
         signal: AbortSignal.timeout(15_000),
       });
+      body = await res.text();
     } catch {
       return fail(502, "SteamGridDB did not answer in time.");
     }
-    const body = await res.text();
     if (res.status === 401 || res.status === 403) return fail(502, "SteamGridDB refused the proxy's key.");
     if (res.status === 429) return fail(503, "SteamGridDB is rate limiting the proxy; try again later.", { "retry-after": "60" });
     if (res.status !== 200 && res.status !== 404) return fail(502, `SteamGridDB answered ${res.status}.`);
@@ -159,12 +165,11 @@ export function createApp(options: AppOptions = {}): (request: Request) => Promi
       if (!verdict.ok) return fail(429, "Too many requests; slow down.", { "retry-after": String(verdict.retryAfterS) });
     }
 
-    const cacheHeaders = { "cache-control": `public, max-age=${r.ttl}` };
     const hit = await cached(r.cacheKey);
     if (hit) {
       return new Response(hit.body, {
         status: hit.status,
-        headers: { "content-type": "application/json; charset=utf-8", "x-cache": "HIT", ...cacheHeaders },
+        headers: { "content-type": "application/json; charset=utf-8", "x-cache": "HIT", ...cacheHeaders(hit.status, r.ttl) },
       });
     }
 
@@ -175,7 +180,7 @@ export function createApp(options: AppOptions = {}): (request: Request) => Promi
     remember(r.cacheKey, { status: res.status, body, expiresAt: now() + (res.status === 200 ? r.ttl : NOT_FOUND_TTL_S) * 1000 });
     return new Response(body, {
       status: res.status,
-      headers: { "content-type": "application/json; charset=utf-8", "x-cache": "MISS", ...cacheHeaders },
+      headers: { "content-type": "application/json; charset=utf-8", "x-cache": "MISS", ...cacheHeaders(res.status, r.ttl) },
     });
   };
 }

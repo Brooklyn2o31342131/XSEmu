@@ -43,8 +43,8 @@ launcher's code is the same with the proxy or with a personal key:
   address and replaces any value the caller sent. `x-real-ip` is the fallback for a self-hosted
   reverse proxy.
 - Upstream auth errors come back as 502 and upstream rate limits as 503, never with SteamGridDB's
-  body. Without `SGDB_API_KEY` every proxied path answers 503, and `/healthz` reports
-  `"key":"missing"`.
+  body. Without `SGDB_API_KEY` a proxied path that is not cached answers 503 (a cached answer is
+  still served), and `/healthz` reports `"key":"missing"`.
 - Images are not proxied: the launcher downloads them from SteamGridDB's CDN.
 
 `GET /` answers a small JSON description; `GET /healthz` answers
@@ -68,9 +68,10 @@ npm run typecheck
 npm test
 
 docker build -t xsemu-sgdb .
-docker run --rm -p 8080:8080 -e SGDB_API_KEY=... xsemu-sgdb
+docker run -d --rm --name sgdb -p 8080:8080 -e SGDB_API_KEY=... xsemu-sgdb
 curl -sS localhost:8080/healthz
 curl -sS 'localhost:8080/api/v2/search/autocomplete/Signal%20Garden'
+docker rm -f sgdb
 ```
 
 `src/app.ts` is a plain request handler (no framework), `src/server.ts` is the Bun entry point,

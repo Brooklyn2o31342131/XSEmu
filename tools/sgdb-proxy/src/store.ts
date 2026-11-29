@@ -3,7 +3,7 @@
 // while the platform's ephemeral disk is still there.
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { CacheEntry, DiskStore, Limiter, Store } from "./app.ts";
@@ -90,6 +90,7 @@ export class RateLimiter implements Limiter {
 export class DiskCache implements DiskStore {
   private written = 0;
   private full = false;
+  private counted: Promise<void> | null = null;
 
   constructor(
     private readonly dir: string,
@@ -107,6 +108,7 @@ export class DiskCache implements DiskStore {
   }
 
   async set(key: string, entry: CacheEntry): Promise<void> {
+    await (this.counted ??= this.countRetained());
     const data = JSON.stringify(entry);
     if (this.full || this.written + data.length > this.maxBytes) {
       this.full = true;
@@ -119,6 +121,33 @@ export class DiskCache implements DiskStore {
     } catch {
       // A read-only or full disk only costs a cache miss, never a request.
     }
+  }
+
+  // A restart keeps the directory, so the budget starts from what is already on it and expired
+  // entries are dropped before anything new is written.
+  private async countRetained(): Promise<void> {
+    let names: string[];
+    try {
+      names = await readdir(this.dir);
+    } catch {
+      return;
+    }
+    const now = Date.now();
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      const path = join(this.dir, name);
+      try {
+        const entry = JSON.parse(await readFile(path, "utf8")) as CacheEntry;
+        if (!Number.isFinite(entry?.expiresAt) || entry.expiresAt <= now) {
+          await unlink(path);
+          continue;
+        }
+        this.written += (await stat(path)).size;
+      } catch {
+        // A torn or unreadable file is dropped with the next write's budget, never counted.
+      }
+    }
+    if (this.written > this.maxBytes) this.full = true;
   }
 
   private file(key: string): string {

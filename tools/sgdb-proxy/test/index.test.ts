@@ -128,7 +128,9 @@ describe("handler", () => {
     const now = 1_700_000_000_000;
     const store = new MemoryCache(100, 1 << 20, () => now);
     const { app } = makeApp({ store, fetchImpl: async () => new Response('{"success":false,"errors":["Game not found"]}', { status: 404 }), now: () => now });
-    expect((await app(get("/api/v2/logos/game/999999"))).status).toBe(404);
+    const res = await app(get("/api/v2/logos/game/999999"));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe(`public, max-age=${24 * 3600}`);
     expect(store.get("logos/game/999999")).toMatchObject({ status: 404, expiresAt: now + 24 * 3600 * 1000 });
   });
 
@@ -164,7 +166,7 @@ describe("caches", () => {
     try {
       const first = makeApp({ disk: new DiskCache(dir) });
       expect((await first.app(get("/api/v2/grids/game/1"))).headers.get("x-cache")).toBe("MISS");
-      await new Promise((resolve) => setTimeout(resolve, 50)); // the write is fire and forget
+      for (let i = 0; i < 100 && !(await new DiskCache(dir).get("grids/game/1")); i++) await new Promise((resolve) => setTimeout(resolve, 20)); // the write is fire and forget
 
       const second = makeApp({ disk: new DiskCache(dir) });
       const res = await second.app(get("/api/v2/grids/game/1"));
