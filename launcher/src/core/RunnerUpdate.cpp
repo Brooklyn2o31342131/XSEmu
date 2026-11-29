@@ -285,9 +285,9 @@ bool RunnerUpdate::check(const QList<const RunnerSpec*>& runners)
     m_anyFailed = false;
     m_firstError.clear();
     m_quietError.clear();
-    emit changed(); // the page shows it is asking before the first answer
     for (const RunnerSpec* runner : std::as_const(todo))
         ask(*runner, runner->install == RunnerSpec::Install::ReleaseAsset);
+    emit changed(); // after the requests are counted, so the page shows it is asking from the first moment
     return true;
 }
 

@@ -247,12 +247,21 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     d->addButton(cancel);
     auto* go = new Button(build ? QStringLiteral("Build and install") : QStringLiteral("Download and install"), Button::Variant::Primary, Button::Size::Small, QStringLiteral("download"));
     go->setObjectName(QStringLiteral("confirmInstall"));
-    QObject::connect(go, &Button::clicked, d, [d, &s, runnerId, confirmed = std::move(confirmed)] {
-        d->dismiss();
-        if (confirmed)
+    QObject::connect(go, &Button::clicked, d, [d, &s, runnerId, st, lead, confirmed = std::move(confirmed)] {
+        if (confirmed) {
+            d->dismiss();
             confirmed();
-        else
-            s.runners.install(runnerId);
+            return;
+        }
+        // exactly the update this dialog showed: a check that found something else meanwhile refuses,
+        // rather than installing a release the person never saw
+        QString error;
+        if (!s.runners.installConfirmed(runnerId, st, &error)) {
+            lead->setText(error);
+            lead->setRole(Theme::Role::Danger);
+            return;
+        }
+        d->dismiss();
     });
     d->addButton(go);
     d->open();

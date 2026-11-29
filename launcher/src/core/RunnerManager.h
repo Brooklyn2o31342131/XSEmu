@@ -74,6 +74,8 @@ public:
 
     Status status(const QString& id) const;
     bool isRunnable(const QString& id) const; // built in, or installed (an update may be pending)
+    // True when the runner's folder holds an install record: what an update check asks about.
+    bool hasInstall(const QString& id) const;
     // Installed or installable now: what the recommendation may pick.
     bool isInstallable(const QString& id) const;
     QString busyId() const; // the runner being installed, or empty
@@ -90,6 +92,10 @@ public:
     // Install, or update to the newest version there is: the compiled pin, or a newer release or
     // commit the update check found. Returns false with *error when it cannot start now.
     bool install(const QString& id, QString* error = nullptr);
+    // Install exactly the update a confirmation showed (Status::updateVersion and its verification).
+    // Refused with *error when a check found something else meanwhile, so a dialog cannot confirm one
+    // release and install another; the caller asks again with the new state.
+    bool installConfirmed(const QString& id, const Status& confirmed, QString* error = nullptr);
     void cancel();
     // Delete the runner's folder on a worker thread (state Uninstalling meanwhile; uninstalled()
     // follows). Refused with *error while busyReason() says why, a running game or pre-cache included.
@@ -151,6 +157,11 @@ private:
     Target target(const RunnerSpec& spec, const QString& installed) const;
     // The spec with the cached upstream release or commit where the pin would be.
     RunnerSpec updateSpec(const RunnerSpec& spec) const;
+    // The spec that installs this exact version again (a rebuild in another folder keeps what is
+    // installed, even when it is newer than the pin): false when this launcher cannot make it again.
+    bool specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const;
+    // install(), resolved against installedVersion rather than the record where it now lives.
+    bool installVersion(const QString& id, const QString& installedVersion, QString* error);
 
     void applyLocations();
     void setLocation(const QString& id, const QString& folder);
@@ -178,8 +189,9 @@ private:
     std::optional<Move> m_move;
     struct Rebuild {
         QString id;
-        QString previous; // the location setting before (empty: the Runners folder)
-        QString oldDir;   // the runner's folder before
+        QString previous;         // the location setting before (empty: the Runners folder)
+        QString oldDir;           // the runner's folder before
+        QString installedVersion; // what the copy being rebuilt is, so the rebuild does not fall back to the pin
     };
     std::optional<Rebuild> m_rebuild;
     QSet<QString> m_removing; // being uninstalled

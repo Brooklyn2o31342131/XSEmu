@@ -490,10 +490,8 @@ RunnersPage::RunnersPage(Services& services, QWidget* parent)
     const auto refreshChecked = [this, check, checked] {
         RunnerUpdate& updates = m_s.runners.updates();
         bool installed = false;
-        for (const RunnerSpec* runner : m_s.runners.specs()) {
-            if (!runner->isBuiltIn() && m_s.runners.isRunnable(runner->id))
-                installed = true;
-        }
+        for (const RunnerSpec* runner : m_s.runners.specs())
+            installed = installed || (!runner->isBuiltIn() && m_s.runners.hasInstall(runner->id));
         const bool checking = updates.checking();
         check->setEnabled(!checking && installed);
         check->setText(checking ? QStringLiteral("Checking...") : QStringLiteral("Check for updates"));
@@ -521,6 +519,9 @@ RunnersPage::RunnersPage(Services& services, QWidget* parent)
         for (RunnerCard* c : std::as_const(m_cards))
             c->refresh();
     });
+    // the first install makes the button usable, and an uninstall can take the last one away
+    connect(&m_s.runners, &RunnerManager::stateChanged, this, [refreshChecked](const QString&) { refreshChecked(); });
+    connect(&m_s.runners, &RunnerManager::catalogChanged, this, [refreshChecked](const QString&) { refreshChecked(); });
 
     connect(&m_s.runners, &RunnerManager::catalogChanged, this, [this](const QString& id) {
         delete m_cards.take(id);

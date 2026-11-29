@@ -173,7 +173,10 @@ private slots:
     void aFreshInstallStillTakesTheCompiledPin();
     void aFailedUpdateKeepsTheWorkingInstall();
     void aSourceUpdateBuildsTheNewCommit();
+    void aRebuildInAnotherFolderKeepsTheInstalledVersion();
     void theRunnersPageOffersUpdatesAndChecksOnAClick();
+    void theCheckButtonFollowsTheFirstInstall();
+    void theConfirmationInstallsOnlyTheVersionItShowed();
 
 private:
     // A manager with no cached answers, pointed at the local API.
@@ -181,6 +184,7 @@ private:
     // runner.json plus a program, as an install leaves them.
     void installedRecord(const RunnerSpec& spec, const QString& version);
     QString runnerJson(const QString& id) const;
+    void clearInstalledRecords();
     QString installId() const { return QStringLiteral("kelvaroq"); }
     QString sourceId() const { return QStringLiteral("victory-dexnom"); }
 
@@ -284,6 +288,14 @@ std::unique_ptr<RunnerManager> TestRunnerUpdate::freshManager()
 }
 
 QString TestRunnerUpdate::runnerJson(const QString& id) const { return QDir(Paths::runnerDir(id)).filePath(QStringLiteral("runner.json")); }
+
+void TestRunnerUpdate::clearInstalledRecords()
+{
+    for (const RunnerSpec& spec : Runners::curated()) {
+        if (!spec.isBuiltIn())
+            QFile::remove(runnerJson(spec.id));
+    }
+}
 
 void TestRunnerUpdate::installedRecord(const RunnerSpec& spec, const QString& version)
 {
@@ -650,6 +662,10 @@ void TestRunnerUpdate::theRunnersPageOffersUpdatesAndChecksOnAClick()
                                                          {releaseAsset(QStringLiteral("percyscarlett-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString())})});
     QSignalSpy done(&s.runners.updates(), &RunnerUpdate::finished);
     QTest::mouseClick(check, Qt::LeftButton);
+    // the page shows the pass from its first moment, not only once an answer arrives
+    QVERIFY(s.runners.updates().checking());
+    QCOMPARE(check->text(), QStringLiteral("Checking..."));
+    QVERIFY(!check->isEnabled());
     QVERIFY(done.wait(15000));
     QApplication::processEvents();
 
@@ -697,6 +713,119 @@ void TestRunnerUpdate::theRunnersPageOffersUpdatesAndChecksOnAClick()
     QVERIFY2(anyContains(dialogTexts, QStringLiteral("Unverified")), qPrintable(dialogTexts.join(QLatin1Char('|'))));
     QVERIFY2(anyContains(dialogTexts, QStringLiteral("v1.1.0")), qPrintable(dialogTexts.join(QLatin1Char('|'))));
     QVERIFY(s.runners.busyId().isEmpty()); // nothing has started: the click only asked
+    QMetaObject::invokeMethod(dialog, "dismiss");
+}
+
+void TestRunnerUpdate::aRebuildInAnotherFolderKeepsTheInstalledVersion()
+{
+    Services s;
+    s.settings.setGameFolders({});
+    clearInstalledRecords();
+    QCOMPARE(s.runners.status(installId()).state, RunnerManager::State::NotInstalled);
+    QSignalSpy installed(&s.runners, &RunnerManager::installFinished);
+    QVERIFY(s.runners.install(installId()));
+    QVERIFY(installed.wait(30000));
+    QVERIFY(installed.first().at(1).toBool());
+    m_github.routes.insert(QStringLiteral("/repos/stellarr-studio/kelvaroq/releases/latest"),
+                           {200, releaseBody(QStringLiteral("v0.2.1"),
+                                             {releaseAsset(QStringLiteral("kelvaroq-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString(), sha256(m_engineNew))})});
+    QSignalSpy checked(&s.runners.updates(), &RunnerUpdate::finished);
+    QVERIFY(s.runners.checkForUpdates());
+    QVERIFY(checked.wait(15000));
+    QSignalSpy updated(&s.runners, &RunnerManager::installFinished);
+    QVERIFY(s.runners.install(installId()));
+    QVERIFY(updated.wait(30000));
+    QVERIFY2(updated.first().at(1).toBool(), qPrintable(updated.first().at(2).toString()));
+    QCOMPARE(s.runners.status(installId()).installedVersion, QStringLiteral("v0.2.1"));
+
+    // Rebuild there must make the installed version again, not fall back to the older pin
+    const QString elsewhere = m_dir.filePath(QStringLiteral("Rebuilt/runners"));
+    QSignalSpy moved(&s.runners, &RunnerManager::relocated);
+    QString error;
+    QVERIFY2(s.runners.relocate(installId(), elsewhere, RunnerManager::Relocation::Rebuild, &error), qPrintable(error));
+    QVERIFY(moved.wait(60000));
+    QVERIFY2(moved.first().at(1).toBool(), qPrintable(moved.first().at(2).toString()));
+    const RunnerManager::Status st = s.runners.status(installId());
+    QCOMPARE(st.installedVersion, QStringLiteral("v0.2.1"));
+    QCOMPARE(st.state, RunnerManager::State::Installed);
+    QVERIFY(st.updateVersion.isEmpty());
+    QCOMPARE(QDir::cleanPath(st.executable), QDir::cleanPath(QDir(elsewhere).filePath(installId() + QStringLiteral("/app/kelvaroq-engine.exe"))));
+    QVERIFY(QFileInfo::exists(st.executable));
+}
+
+void TestRunnerUpdate::theCheckButtonFollowsTheFirstInstall()
+{
+    clearInstalledRecords();
+    QFile::remove(QDir(Paths::launcherDataDir()).filePath(QStringLiteral("runner-updates.json")));
+    Services s;
+    s.settings.setFirstLaunchDone(true);
+    MainWindow w(s);
+    w.resize(1280, 800);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.showPage(Page::Runners);
+    QApplication::processEvents();
+    auto* check = w.findChild<QAbstractButton*>(QStringLiteral("checkRunnerUpdates"));
+    auto* checked = w.findChild<QLabel*>(QStringLiteral("runnerUpdateChecked"));
+    QVERIFY(check && checked);
+    QVERIFY(!check->isEnabled());
+    QVERIFY2(checked->text().contains(QStringLiteral("No runners installed"), Qt::CaseInsensitive), qPrintable(checked->text()));
+
+    QSignalSpy installed(&s.runners, &RunnerManager::installFinished);
+    QVERIFY(s.runners.install(installId()));
+    QVERIFY(installed.wait(30000));
+    QVERIFY(installed.first().at(1).toBool());
+    QApplication::processEvents();
+    QVERIFY(check->isEnabled());
+    QVERIFY2(!checked->text().contains(QStringLiteral("No runners installed"), Qt::CaseInsensitive), qPrintable(checked->text()));
+}
+
+void TestRunnerUpdate::theConfirmationInstallsOnlyTheVersionItShowed()
+{
+    auto manager = freshManager();
+    const RunnerSpec* spec = Runners::find(installId());
+    installedRecord(*spec, QStringLiteral("v0.2.0"));
+    const QString route = QStringLiteral("/repos/stellarr-studio/kelvaroq/releases/latest");
+    m_github.routes.insert(route, {200, releaseBody(QStringLiteral("v0.2.1"),
+                                                    {releaseAsset(QStringLiteral("kelvaroq-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString(), QString(64, QLatin1Char('3')))})});
+    QSignalSpy checked(&manager->updates(), &RunnerUpdate::finished);
+    QVERIFY(manager->checkForUpdates());
+    QVERIFY(checked.wait(15000));
+    QCOMPARE(manager->status(installId()).updateVersion, QStringLiteral("v0.2.1"));
+
+    Services s;
+    s.settings.setFirstLaunchDone(true);
+    MainWindow w(s);
+    w.resize(1280, 800);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.showPage(Page::Runners);
+    QApplication::processEvents();
+    QWidget* card = w.findChild<QWidget*>(QStringLiteral("runner-") + installId());
+    QVERIFY(card);
+    QTest::mouseClick(card->findChild<QAbstractButton*>(QStringLiteral("install-") + installId()), Qt::LeftButton);
+    QApplication::processEvents();
+    Dialog* dialog = w.findChild<Dialog*>();
+    QVERIFY(dialog && dialog->isVisible());
+    QVERIFY(anyContains(shown(dialog), QStringLiteral("v0.2.1")));
+
+    // a check finds a newer release while the dialog is still open
+    m_github.routes.insert(route, {200, releaseBody(QStringLiteral("v0.2.2"),
+                                                    {releaseAsset(QStringLiteral("kelvaroq-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString(), QString(64, QLatin1Char('4')))})});
+    QSignalSpy rechecked(&s.runners.updates(), &RunnerUpdate::finished);
+    QVERIFY(s.runners.checkForUpdates());
+    QVERIFY(rechecked.wait(15000));
+    QCOMPARE(s.runners.status(installId()).updateVersion, QStringLiteral("v0.2.2"));
+
+    auto* go = dialog->findChild<QAbstractButton*>(QStringLiteral("confirmInstall"));
+    QVERIFY(go);
+    QTest::mouseClick(go, Qt::LeftButton);
+    QApplication::processEvents();
+    // it refuses rather than installing a release the dialog never showed
+    QVERIFY(dialog->isVisible());
+    QVERIFY2(anyContains(shown(dialog), QStringLiteral("changed")), qPrintable(shown(dialog).join(QLatin1Char('|'))));
+    QVERIFY(s.runners.busyId().isEmpty());
+    QCOMPARE(s.runners.status(installId()).installedVersion, QStringLiteral("v0.2.0"));
     QMetaObject::invokeMethod(dialog, "dismiss");
 }
 

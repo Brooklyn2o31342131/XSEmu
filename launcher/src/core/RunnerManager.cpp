@@ -196,9 +196,13 @@ bool RunnerManager::relocate(const QString& id, const QString& folder, Relocatio
 
     const QJsonObject rec = installRecord(id);
     if (how == Relocation::Rebuild && !rec.isEmpty()) {
-        m_rebuild = Rebuild{id, m_settings->runnerLocations().value(id), from};
+        const QString installed = rec.value(QLatin1String("version")).toString();
+        RunnerSpec same;
+        if (!installed.isEmpty() && !specForVersion(*spec, installed, &same))
+            return refuse(QStringLiteral("%1 is installed at %2, which this launcher can no longer install. Check for updates, or move it instead of rebuilding.").arg(spec->name, installed));
+        m_rebuild = Rebuild{id, m_settings->runnerLocations().value(id), from, installed};
         setLocation(id, target);
-        if (!install(id, error)) {
+        if (!installVersion(id, installed, error)) {
             m_settings->setRunnerLocation(id, m_rebuild->previous);
             m_rebuild.reset();
             return false;
@@ -464,11 +468,38 @@ RunnerSpec RunnerManager::updateSpec(const RunnerSpec& spec) const
     return update;
 }
 
+bool RunnerManager::hasInstall(const QString& id) const { return !installRecord(id).isEmpty(); }
+
+bool RunnerManager::specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const
+{
+    if (version.isEmpty())
+        return false;
+    const RunnerUpdate::Entry entry = m_updates->entry(spec.id);
+    if (spec.install == RunnerSpec::Install::BuildFromSource) {
+        if (entry.kind == RunnerUpdate::Kind::Commit && !entry.commit.isEmpty()
+            && (entry.commit.startsWith(version, Qt::CaseInsensitive) || version.startsWith(entry.commit, Qt::CaseInsensitive))) {
+            *out = updateSpec(spec);
+            return true;
+        }
+    } else {
+        const QString latest = entry.version();
+        if (!latest.isEmpty() && latest.compare(version, Qt::CaseInsensitive) == 0) {
+            *out = updateSpec(spec);
+            return true;
+        }
+    }
+    if (spec.pinnedVersion().compare(version, Qt::CaseInsensitive) == 0) {
+        *out = spec;
+        return true;
+    }
+    return false;
+}
+
 bool RunnerManager::checkForUpdates()
 {
     QList<const RunnerSpec*> installed;
     for (const RunnerSpec* runner : specs()) {
-        if (runner->isBuiltIn() || runner->repo.isEmpty() || installRecord(runner->id).isEmpty())
+        if (runner->isBuiltIn() || runner->repo.isEmpty() || !hasInstall(runner->id))
             continue;
         installed << runner;
     }
@@ -498,6 +529,24 @@ QString RunnerManager::busyId() const
 
 bool RunnerManager::install(const QString& id, QString* error)
 {
+    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), error);
+}
+
+bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed, QString* error)
+{
+    const Status now = status(id);
+    if (!confirmed.updateVersion.isEmpty()
+        && (now.updateVersion != confirmed.updateVersion || now.updateFromUpstream != confirmed.updateFromUpstream
+            || now.updateVerified != confirmed.updateVerified)) {
+        if (error)
+            *error = QStringLiteral("The update changed since this window opened. Close it and choose Update again to see what will be installed.");
+        return false;
+    }
+    return install(id, error);
+}
+
+bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, QString* error)
+{
     auto refuse = [error](const QString& why) {
         if (error)
             *error = why;
@@ -506,7 +555,7 @@ bool RunnerManager::install(const QString& id, QString* error)
     const RunnerSpec* spec = this->spec(id);
     if (!spec || spec->isBuiltIn())
         return refuse(QStringLiteral("XSEmu Core comes with the launcher and has nothing to install."));
-    const Target want = target(*spec, installRecord(id).value(QLatin1String("version")).toString());
+    const Target want = target(*spec, installedVersion);
     if (!spec->isPinned() && !want.upstream)
         return refuse(QStringLiteral("%1 is not available yet: no release is pinned for this launcher version.").arg(spec->name));
     if (spec->custom && m_inUse) {
@@ -520,8 +569,15 @@ bool RunnerManager::install(const QString& id, QString* error)
     if (m_move || m_removing.contains(id))
         return refuse(busyReason(id));
     m_errors.remove(id);
+    RunnerSpec chosen;
+    if (want.upstream) {
+        chosen = updateSpec(*spec);
+    } else if (installedVersion.isEmpty() || !specForVersion(*spec, installedVersion, &chosen)) {
+        // the pin: a fresh install, or a reinstall of a copy that is at the pin
+        chosen = *spec;
+    }
     m_taskId = id;
-    m_task = new RunnerInstall(want.upstream ? updateSpec(*spec) : *spec, this);
+    m_task = new RunnerInstall(chosen, this);
     connect(m_task, &RunnerInstall::progressChanged, this, [this, id] { emit changed(id); });
     connect(m_task, &RunnerInstall::finished, this, [this, id](bool ok, const QString& why) {
         // stopping it ourselves is not a failure: nothing to remember, and the status that follows is
