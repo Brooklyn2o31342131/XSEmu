@@ -666,6 +666,8 @@ bool RunnerManager::installChosen(const QString& id, const RunnerUpdate::Entry& 
     const RunnerSpec* spec = this->spec(id);
     if (!spec || spec->isBuiltIn())
         return refuse(QStringLiteral("XSEmu Core comes with the launcher and has nothing to install."));
+    if (spec->custom)
+        return refuse(QStringLiteral("%1 is a runner you added, so it stays at the commit you imported.").arg(spec->name));
     if (version.version().isEmpty())
         return refuse(QStringLiteral("That version of %1 cannot be installed from here.").arg(spec->name));
     return startInstall(id, specForEntry(*spec, version), error);

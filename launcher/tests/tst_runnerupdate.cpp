@@ -1059,7 +1059,18 @@ void TestRunnerUpdate::aCustomRunnerIsNeverOfferedAnUpstreamCommit()
     QVERIFY2(error.contains(QStringLiteral("Move it instead of rebuilding")), qPrintable(error));
     QVERIFY2(!error.contains(QStringLiteral("Check for updates")), qPrintable(error));
     QVERIFY(second.busyId().isEmpty());
+
+    // and there is no version list to pick from, nor a chosen install that would take one
+    QVERIFY(!manager->updates().fetchVersions(*custom));
+    RunnerUpdate::Entry other;
+    other.kind = RunnerUpdate::Kind::Commit;
+    other.commit = m_tip;
+    error.clear();
+    QVERIFY(!manager->installChosen(custom->id, other, &error));
+    QVERIFY2(error.contains(QStringLiteral("stays at the commit you imported")), qPrintable(error));
+    QVERIFY(manager->busyId().isEmpty());
 }
+
 
 void TestRunnerUpdate::thePickerListsTheNewestReleasesFirst()
 {

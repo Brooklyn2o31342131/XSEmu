@@ -383,7 +383,8 @@ public:
         m_remove->setEnabled(busy.isEmpty());
         m_remove->setToolTip(busy.isEmpty() ? QStringLiteral("Removes it from XSEmu Launcher only; its files stay on disk.") : busy);
         m_executable->setVisible(m_spec.custom && (st.state == S::Installed || st.state == S::UpdateAvailable));
-        m_versions->setVisible(!st.installedVersion.isEmpty() && (st.state == S::Installed || st.state == S::UpdateAvailable || leftOver));
+        m_versions->setVisible(!m_spec.custom && !st.installedVersion.isEmpty()
+                               && (st.state == S::Installed || st.state == S::UpdateAvailable || leftOver));
         m_versions->setEnabled(st.state != S::Installing);
         m_rollback->setVisible(!st.previousVersion.isEmpty()
                                && (st.state == S::Installed || st.state == S::UpdateAvailable || leftOver));

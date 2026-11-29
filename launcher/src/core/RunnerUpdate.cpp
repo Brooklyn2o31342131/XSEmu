@@ -473,7 +473,8 @@ void RunnerUpdate::answer(QNetworkReply* reply, const Pending& pending)
 
 bool RunnerUpdate::fetchVersions(const RunnerSpec& spec)
 {
-    if (m_simulated || m_fetches.contains(spec.id))
+    // a runner the user added only ever installs the commit they imported: there is no version to pick
+    if (spec.custom || m_simulated || m_fetches.contains(spec.id))
         return false;
     const QString repo = githubRepo(spec.repo);
     if (repo.isEmpty())

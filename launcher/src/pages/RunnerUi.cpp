@@ -358,8 +358,8 @@ QWidget* versionRow(Services& s, const RunnerSpec& spec, const RunnerUpdate::Ent
 void openVersionPicker(QWidget* window, Services& s, const QString& runnerId)
 {
     const RunnerSpec* found = s.runners.spec(runnerId);
-    if (!found || found->isBuiltIn())
-        return;
+    if (!found || found->isBuiltIn() || found->custom)
+        return; // a custom runner stays at the commit it was imported at
     const RunnerSpec spec = *found;
     const bool build = spec.install == RunnerSpec::Install::BuildFromSource;
     RunnerUpdate& updates = s.runners.updates();
