@@ -4,6 +4,7 @@
 #include "CustomRunner.h"
 #include "Paths.h"
 #include "RunnerInstall.h"
+#include "RunnerUpdate.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -58,7 +59,9 @@ Tree measure(const QString& dir)
 
 RunnerManager::RunnerManager(QObject* parent)
     : QObject(parent)
+    , m_updates(new RunnerUpdate(this))
 {
+    connect(m_updates, &RunnerUpdate::changed, this, &RunnerManager::updatesChanged);
 }
 
 RunnerManager::~RunnerManager()
@@ -382,18 +385,97 @@ RunnerManager::Status RunnerManager::status(const QString& id) const
     s.error = m_errors.value(id);
     if (s.error.isEmpty())
         s.error = readJson(RunnerInstall::failurePath(id)).value(QLatin1String("error")).toString();
+    s.updateCheckedAt = m_updates->checkedAt();
+    s.updateCheckFailed = m_updates->failed();
     if (!rec.isEmpty() && !QFileInfo::exists(s.executable)) {
         s.state = State::Failed;
         s.error = m_errors.value(id, QStringLiteral("Some files of %1 were left in %2. Install it again over them, or uninstall to delete them.")
                                          .arg(spec->name, QDir::toNativeSeparators(Paths::runnerDir(id))));
-    } else if (!rec.isEmpty())
-        s.state = spec->isPinned() && s.installedVersion != s.pinnedVersion ? State::UpdateAvailable : State::Installed;
-    else if (!s.error.isEmpty())
+    } else if (!rec.isEmpty()) {
+        const Target want = target(*spec, s.installedVersion);
+        s.updateVersion = want.version;
+        s.updateFromUpstream = want.upstream;
+        s.updateVerified = want.verified;
+        s.state = want.version.isEmpty() ? State::Installed : State::UpdateAvailable;
+    } else if (!s.error.isEmpty())
         s.state = State::Failed;
     else
         s.state = spec->isPinned() ? State::NotInstalled : State::Unavailable;
     return s;
 }
+
+RunnerManager::Target RunnerManager::target(const RunnerSpec& spec, const QString& installed) const
+{
+    Target want;
+    if (spec.isBuiltIn() || !spec.isPinned())
+        return want; // nothing on this PC to install: no update can be offered either
+    const QString pin = spec.pinnedVersion();
+    if (installed.isEmpty()) {
+        // a record without a version (an old or hand-edited install): the pin is the only version known
+        want.version = pin;
+        return want;
+    }
+    const RunnerUpdate::Entry entry = m_updates->entry(spec.id);
+    if (spec.install == RunnerSpec::Install::BuildFromSource) {
+        if (entry.kind == RunnerUpdate::Kind::Commit && !entry.commit.isEmpty()) {
+            const bool current = entry.commit.startsWith(installed, Qt::CaseInsensitive) || installed.startsWith(entry.commit, Qt::CaseInsensitive);
+            if (current)
+                return want; // the installed commit is what upstream has, even if the pin is an older one
+            want.upstream = true;
+            want.version = entry.version();
+            return want;
+        }
+        const bool current = !pin.isEmpty() && (pin.startsWith(installed, Qt::CaseInsensitive) || installed.startsWith(pin, Qt::CaseInsensitive));
+        if (!current)
+            want.version = pin;
+        return want;
+    }
+    const QString upstream = entry.version();
+    const bool upstreamNewer = !upstream.isEmpty() && RunnerUpdate::isNewerTag(upstream, installed);
+    const bool pinNewer = RunnerUpdate::isNewerTag(pin, installed);
+    if (upstreamNewer && (!pinNewer || RunnerUpdate::isNewerTag(upstream, pin))) {
+        want.upstream = true;
+        want.version = upstream;
+        want.verified = entry.verified();
+    } else if (pinNewer) {
+        want.version = pin;
+    }
+    return want;
+}
+
+RunnerSpec RunnerManager::updateSpec(const RunnerSpec& spec) const
+{
+    const RunnerUpdate::Entry entry = m_updates->entry(spec.id);
+    RunnerSpec update = spec;
+    if (entry.kind == RunnerUpdate::Kind::Commit) {
+        update.commit = entry.commit;
+        // the tree of a commit upstream has moved to is not pinned here; the commit id itself is checked
+        update.tree.clear();
+        return update;
+    }
+    update.releaseTag = entry.tag;
+    update.assetName = entry.assetName;
+    update.assetUrl = entry.assetUrl;
+    // empty when the release published no digest: the card says Unverified and the install unpacks
+    // and checks the program before it replaces anything
+    update.assetSha256 = entry.sha256;
+    // the pinned release's per-file hashes belong to that release, not to another one
+    update.fileSha256.clear();
+    return update;
+}
+
+bool RunnerManager::checkForUpdates()
+{
+    QList<const RunnerSpec*> installed;
+    for (const RunnerSpec* runner : specs()) {
+        if (runner->isBuiltIn() || runner->repo.isEmpty() || installRecord(runner->id).isEmpty())
+            continue;
+        installed << runner;
+    }
+    return m_updates->check(installed);
+}
+
+RunnerUpdate& RunnerManager::updates() const { return *m_updates; }
 
 bool RunnerManager::isRunnable(const QString& id) const
 {
@@ -424,7 +506,8 @@ bool RunnerManager::install(const QString& id, QString* error)
     const RunnerSpec* spec = this->spec(id);
     if (!spec || spec->isBuiltIn())
         return refuse(QStringLiteral("XSEmu Core comes with the launcher and has nothing to install."));
-    if (!spec->isPinned())
+    const Target want = target(*spec, installRecord(id).value(QLatin1String("version")).toString());
+    if (!spec->isPinned() && !want.upstream)
         return refuse(QStringLiteral("%1 is not available yet: no release is pinned for this launcher version.").arg(spec->name));
     if (spec->custom && m_inUse) {
         if (const QString busy = m_inUse(id); !busy.isEmpty())
@@ -438,7 +521,7 @@ bool RunnerManager::install(const QString& id, QString* error)
         return refuse(busyReason(id));
     m_errors.remove(id);
     m_taskId = id;
-    m_task = new RunnerInstall(*spec, this);
+    m_task = new RunnerInstall(want.upstream ? updateSpec(*spec) : *spec, this);
     connect(m_task, &RunnerInstall::progressChanged, this, [this, id] { emit changed(id); });
     connect(m_task, &RunnerInstall::finished, this, [this, id](bool ok, const QString& why) {
         // stopping it ourselves is not a failure: nothing to remember, and the status that follows is

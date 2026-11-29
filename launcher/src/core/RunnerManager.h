@@ -15,6 +15,7 @@
 class AppSettings;
 class QJsonObject;
 class RunnerInstall;
+class RunnerUpdate;
 
 // What is installed under runners\<id>\ (Paths::runnerDir: %LOCALAPPDATA%\XSEmu\runners by default,
 // or where the user put the Runners folder or moved one runner) and the actions on it. One install,
@@ -48,6 +49,14 @@ public:
         QString executable;       // absolute path of the installed program; empty when not installed
         Progress progress;        // Installing, Moving
         QString error;            // why the last install stopped (Failed, or a failed update of an installed copy)
+        // What Update would install, when it is more than the installed copy has: a release tag, or
+        // "commit 1a2b3c4". Empty when nothing newer is known (the compiled pin, or an upstream result
+        // from RunnerUpdate); state is UpdateAvailable exactly when this is not empty.
+        QString updateVersion;
+        bool updateFromUpstream = false; // a newer release or commit from the runner's own repository
+        bool updateVerified = true;      // the release published a SHA-256 (a commit id is its own check)
+        QDateTime updateCheckedAt;       // the last clean upstream check, for the page's small line
+        bool updateCheckFailed = false;  // that check could not ask everyone; said quietly
     };
 
     explicit RunnerManager(QObject* parent = nullptr);
@@ -72,7 +81,14 @@ public:
     // uninstalled, running a game or a pre-cache), or empty.
     QString busyReason(const QString& id) const;
 
-    // Install, or update to the curated pin. Returns false with *error when it cannot start now.
+    // What upstream has for the installed runners: the newest release, or the newest commit on the
+    // default branch. One pass, one request per installed runner, cached with its time; false when a
+    // pass is already running or nothing is installed. Never downloads or installs anything.
+    bool checkForUpdates();
+    RunnerUpdate& updates() const; // the cached results, the last check time, and the quiet failure
+
+    // Install, or update to the newest version there is: the compiled pin, or a newer release or
+    // commit the update check found. Returns false with *error when it cannot start now.
     bool install(const QString& id, QString* error = nullptr);
     void cancel();
     // Delete the runner's folder on a worker thread (state Uninstalling meanwhile; uninstalled()
@@ -116,12 +132,26 @@ signals:
     // location): what pages that only show Installed or not follow, without a refresh per progress line.
     void stateChanged(const QString& id);
     void installFinished(const QString& id, bool ok, const QString& error);
+    // A runner update check started, found something, failed quietly, or ended: what the Runners page
+    // and every card showing Update follow.
+    void updatesChanged();
     // A relocate() ended; note or error says what to tell the user (empty when there is nothing).
     void relocated(const QString& id, bool ok, const QString& message);
     // An uninstall() ended; error says what is left when files were in use.
     void uninstalled(const QString& id, bool ok, const QString& error);
 
 private:
+    // What an install would take now. The pin unless a newer release or commit is cached: upstream
+    // results only ever replace the pin when they are newer, so a check can never offer a downgrade.
+    struct Target {
+        bool upstream = false;
+        QString version;   // what the card shows; empty: the installed copy is current
+        bool verified = true;
+    };
+    Target target(const RunnerSpec& spec, const QString& installed) const;
+    // The spec with the cached upstream release or commit where the pin would be.
+    RunnerSpec updateSpec(const RunnerSpec& spec) const;
+
     void applyLocations();
     void setLocation(const QString& id, const QString& folder);
     void finishMove(bool ok, const QString& message);
@@ -131,6 +161,7 @@ private:
     QPointer<AppSettings> m_settings;
     std::map<QString, RunnerSpec> m_custom;
     std::function<QString(const QString&)> m_inUse;
+    RunnerUpdate* m_updates = nullptr;
     QPointer<RunnerInstall> m_task;
     QString m_taskId;
     QHash<QString, QString> m_errors;
