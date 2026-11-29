@@ -118,19 +118,65 @@ def read_pins(text: str) -> list[Pin]:
     return pins
 
 
+VERSION = re.compile(r"^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?$")
+
+
 def numeric_parts(version: str) -> list[int]:
     return [int(part) for part in re.findall(r"\d+", version)]
 
 
+def parse_version(version: str) -> tuple[list[int], list[str]] | None:
+    match = VERSION.fullmatch(version.strip())
+    if not match:
+        return None
+    numbers = [int(part) for part in match.group(1).split(".")]
+    prerelease = match.group(2).split(".") if match.group(2) else []
+    return numbers, prerelease
+
+
+def compare(a: tuple[list[int], list[str]], b: tuple[list[int], list[str]]) -> int:
+    """The launcher's ReleaseVersion order: numbers, then a release above its own pre-releases."""
+    (left, left_pre), (right, right_pre) = a, b
+    width = max(len(left), len(right))
+    left = left + [0] * (width - len(left))
+    right = right + [0] * (width - len(right))
+    if left != right:
+        return 1 if left > right else -1
+    if not left_pre and not right_pre:
+        return 0
+    if not left_pre:
+        return 1
+    if not right_pre:
+        return -1
+    for x, y in zip(left_pre, right_pre):
+        if x == y:
+            continue
+        x_number, y_number = x.isdigit(), y.isdigit()
+        if x_number and y_number:
+            return 1 if int(x) > int(y) else -1
+        if x_number:
+            return -1
+        if y_number:
+            return 1
+        return 1 if x > y else -1
+    if len(left_pre) != len(right_pre):
+        return 1 if len(left_pre) > len(right_pre) else -1
+    return 0
+
+
 def is_newer(candidate: str, installed: str) -> bool:
-    """The same order the launcher uses: numeric components, a later tag above an earlier one."""
-    a, b = numeric_parts(candidate), numeric_parts(installed)
-    if not a or not b:
+    """The same order the launcher uses (`RunnerUpdate::isNewerTag`): a parsed version compares by
+    `compare` (so 0.1.0 is above 0.1.0-pre.2), else by numeric components in order."""
+    a, b = parse_version(candidate), parse_version(installed)
+    if a is not None and b is not None:
+        return compare(a, b) > 0
+    pa, pb = numeric_parts(candidate), numeric_parts(installed)
+    if not pa or not pb:
         return False
-    for left, right in zip(a, b):
+    for left, right in zip(pa, pb):
         if left != right:
             return left > right
-    return len(a) > len(b)
+    return len(pa) > len(pb)
 
 
 def decide(pin: Pin, release: dict | None) -> tuple[str, str, str] | None:

@@ -103,6 +103,12 @@ class Order(unittest.TestCase):
         self.assertFalse(pin_runners.is_newer("", "v1"))
         self.assertFalse(pin_runners.is_newer("nightly", "v1"))
 
+    def test_a_release_is_above_its_own_prereleases_like_the_launcher(self):
+        self.assertTrue(pin_runners.is_newer("0.1.0", "0.1.0-pre.2"))
+        self.assertFalse(pin_runners.is_newer("0.1.0-pre.2", "0.1.0"))
+        self.assertTrue(pin_runners.is_newer("v0.6.0", "v0.6.0-alpha"))
+        self.assertTrue(pin_runners.is_newer("v2026.12.01.01", "v2026.11.29.01"))
+
 
 class Rewrite(unittest.TestCase):
     def test_only_the_two_literals_change(self):
