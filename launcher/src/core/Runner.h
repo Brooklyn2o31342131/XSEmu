@@ -108,6 +108,10 @@ struct RunnerSpec {
     QString precacheMethod;
     QString precacheNote;    // what to know before a pre-cache (when it has work, what it needs)
     quint64 recommendMinRamBytes = 0; // the recommendation needs this much RAM to pick it
+    // A runner tuned for a GPU with little VRAM is picked by the card's VRAM, not its vendor: this
+    // window (0 on either end: open) is where the recommendation prefers it over the vendor forks.
+    quint64 recommendMinVramBytes = 0;
+    quint64 recommendMaxVramBytes = 0;
     QString cacheDir;        // its shader/pipeline cache (tokens allowed); empty: unknown
     // A config file written as TOML before every run and every pre-cache step, so the program finds
     // it wherever the runner is now: [paths] key = value for each entry (tokens allowed).
@@ -184,19 +188,34 @@ QString vendorName(quint32 vendorId); // "NVIDIA", "AMD", "Intel", "" when unkno
 
 struct Recommendation {
     QString runnerId;
-    QString reason; // a human sentence: why this runner for this PC
+    QString reason;       // a human sentence: why this runner for this PC
+    bool lowVram = false; // it was picked for the card's VRAM, not for its vendor
 };
 
-// The first curated runner recommended for this GPU's vendor (RunnerSpec::recommendFor) that this
-// PC has the RAM for and that is installed or installable; otherwise XSEmu. installable(id) says whether a runner is installed
-// already or pinned so it can be installed. The reason always says why.
+// The first curated runner recommended for this PC: one tuned for a GPU with this much VRAM when the
+// card has little of it, else the first for this GPU's vendor (RunnerSpec::recommendFor) that the PC
+// has the RAM for and that is installed or installable; otherwise XSEmu. installable(id) says whether
+// a runner is installed already or pinned so it can be installed. The reason always says why.
 template <typename Installable>
-Recommendation recommend(quint32 gpuVendorId, const QString& gpuName, quint64 ramBytes, Installable installable)
+Recommendation recommend(quint32 gpuVendorId, const QString& gpuName, quint64 vramBytes, quint64 ramBytes, Installable installable)
 {
     const QString gpu = gpuName.isEmpty() ? QStringLiteral("this PC's GPU") : gpuName;
     const RunnerSpec::Vendor want = gpuVendorId == kVendorAmd      ? RunnerSpec::Vendor::Amd
                                     : gpuVendorId == kVendorNvidia ? RunnerSpec::Vendor::Nvidia
                                                                    : RunnerSpec::Vendor::Any;
+    // A card with little VRAM runs the title only on a fork tuned down to fit it, so that budget
+    // decides first and the vendor does not: a 4 GB Radeon gets the 4 GB fork, not the full-size one.
+    for (const RunnerSpec& r : curated()) {
+        if (r.recommendMaxVramBytes == 0 || vramBytes == 0 || vramBytes > r.recommendMaxVramBytes
+            || (r.recommendMinVramBytes != 0 && vramBytes < r.recommendMinVramBytes)
+            || (r.recommendFor != RunnerSpec::Vendor::Any && r.recommendFor != want)
+            || ramBytes < r.recommendMinRamBytes || !installable(r.id))
+            continue;
+        const double gb = double(vramBytes) / (1024.0 * 1024.0 * 1024.0);
+        return {r.id, QStringLiteral("Recommended for low-VRAM GPUs: %1 has %2 of VRAM, and %3.")
+                            .arg(gpu, QStringLiteral("%1 GB").arg(QString::number(gb, 'g', 2)), r.recommendWhy),
+                true};
+    }
     if (want != RunnerSpec::Vendor::Any) {
         for (const RunnerSpec& r : curated()) {
             if (r.recommendFor == want && ramBytes >= r.recommendMinRamBytes && installable(r.id))

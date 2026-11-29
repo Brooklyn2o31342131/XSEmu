@@ -16,6 +16,8 @@ QString owner(const RunnerSpec& spec);        // "avatarmanz"; "built in" for XS
 QString repoLine(const RunnerSpec& spec);     // "github.com/owner/name · pinned c9c932c · GPL-3.0"
 QString provenance(const RunnerSpec& spec);   // "Community build, pinned version. Built from source on this PC."
 Badge* vendorBadge(const RunnerSpec& spec);   // nullptr when the runner has no badge
+// The badge on the recommended runner: "Recommended for low-VRAM GPUs" when the card's VRAM won it.
+QString recommendedBadge(const Runners::Recommendation& rec);
 void updatePrecacheBadge(Badge* badge, const RunnerSpec& spec, bool coreWarmupEnabled);
 Badge* statusBadge(const RunnerManager::Status& status, bool isDefault);
 void updateStatusBadge(Badge* badge, const RunnerManager::Status& status);

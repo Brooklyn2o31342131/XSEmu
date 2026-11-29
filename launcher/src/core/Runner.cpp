@@ -539,6 +539,212 @@ QList<RunnerSpec> build()
     f.embed = RunnerSpec::Embed::Docked;
     list << f;
 
+    // ProjectLeonida/mandy (the continuation of ItsNotRexed/Leonida, with its full history): GTA VI's
+    // Xbox Series build loaded and run natively, its graphics programs translated for Direct3D 12. The
+    // playable program is the d3d12/ cargo workspace (leonida.exe, from trustno1-coder/VIctory-NVIDIA
+    // and the VIctory forks). Build.bat/make_game.py is the separate shader-and-asset pipeline (about
+    // 400 GB of work space, Python 3.12+, the .NET 8 SDK, the Vulkan SDK, LLVM, and the
+    // third_party/rpf9-explorer submodule) and is not needed to play: its own README says so, and the
+    // runtime translates the game's shaders itself. So the runner builds d3d12/ alone, from the
+    // checkout root with --manifest-path (the launcher runs build steps there, and cargo does not read
+    // the d3d12/rust-toolchain.toml pin from outside it: this builds with the launcher's Rust stable).
+    RunnerSpec m;
+    m.id = QStringLiteral("mandy");
+    m.name = QStringLiteral("Mandy");
+    m.repo = QStringLiteral("ProjectLeonida/mandy");
+    m.badge = QStringLiteral("Direct3D 12 \u00B7 tuned on RTX 4060 Ti");
+    m.summary = QStringLiteral("Leonida continued: the open world at 16-18 frames a second on its author's RTX 4060 Ti.");
+    m.licence = QStringLiteral("GPL-3.0");
+    m.note = QStringLiteral("Plays your own dump of the Xbox Series package (1.0.2.1); it never bundles, downloads or points at game files, and nothing goes online. "
+                            "The first setup is a long build, and its first start translates every shader in the game before the title runs.");
+    m.windowsOnly = true;
+    m.install = RunnerSpec::Install::BuildFromSource;
+    m.commit = QStringLiteral("b589e0fe0b627cb39402c30d60a7b17da66e8023");
+    m.tree = QStringLiteral("f64cf5171ad3c9d6e51bda77796e2b21f31318ff");
+    m.toolchains = {QStringLiteral("git"), QStringLiteral("msvc"), QStringLiteral("rust")};
+    m.buildSteps = {{QStringLiteral("cargo"), QStringLiteral("build"), QStringLiteral("--locked"), QStringLiteral("--profile"), QStringLiteral("diag"),
+                     QStringLiteral("-p"), QStringLiteral("leonida"), QStringLiteral("--features"), QStringLiteral("diagnostics,mimalloc"),
+                     QStringLiteral("--manifest-path"), QStringLiteral("d3d12/Cargo.toml")}};
+    m.artifacts = {{QStringLiteral("diag/leonida.exe"), QStringLiteral("leonida.exe")}};
+    m.executable = QStringLiteral("leonida.exe");
+    m.buildNote = QStringLiteral("Mandy is built from source on this PC: the first setup compiles its Direct3D 12 runtime (a long build) and needs Git, Rust and the "
+                                 "Visual Studio C++ build tools (installed if missing). Build and shader-translation times have not been measured yet.");
+    m.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--execute"), QStringLiteral("--console"), QStringLiteral("{console}")};
+    m.environment = {{QStringLiteral("LEONIDA_CONFIG"), QStringLiteral("{runnerDir}/data/leonida.toml")},
+                     {QStringLiteral("LEONIDA_GAME_DIR"), QStringLiteral("{gameDir}")},
+                     {QStringLiteral("LEONIDA_CACHE_DIR"), QStringLiteral("{runnerDir}/cache")},
+                     {QStringLiteral("LEONIDA_DATA_DIR"), QStringLiteral("{runnerDir}/data")},
+                     // runs with it write every pipeline the title creates, which `warm --used` reads
+                     {QStringLiteral("LEONIDA_PIPELINE_BOOK"), QStringLiteral("1")}};
+    m.clearEnvironment = {QStringLiteral("VICTORY_CONFIG"), QStringLiteral("VICTORY_KEYS")};
+    m.configFile = QStringLiteral("{runnerDir}/data/leonida.toml");
+    m.configPaths = {{QStringLiteral("game_dir"), QStringLiteral("{gameDir}"), false},
+                     {QStringLiteral("cache_dir"), QStringLiteral("{runnerDir}/cache"), true},
+                     {QStringLiteral("data_dir"), QStringLiteral("{runnerDir}/data"), true}};
+    m.precache = {{{QStringLiteral("shaders"), QStringLiteral("--jobs"), QStringLiteral("{jobs}"), QStringLiteral("{gameDir}/shaders.rpf")}, QStringLiteral("victory-shaders"), false,
+                   RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Translating shaders"), {QStringLiteral("{gameDir}/shaders.rpf")},
+                   QStringLiteral("Its own scripts translate the shaders of shaders.rpf before a start; that file is not in this dump, so Mandy translates them while it plays.")},
+                  {{QStringLiteral("warm"), QStringLiteral("--used"), QStringLiteral("--jobs"), QStringLiteral("{jobs}")}, QStringLiteral("victory-warm"), false,
+                   RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Building pipelines"),
+                   {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin")},
+                   QStringLiteral("Play once with Mandy to record pipelines; the next warm-up builds them.")}};
+    m.precacheMethod = QStringLiteral("Shaders + warm --used");
+    m.precacheNote = QStringLiteral("Translates every shader in the game, then builds the pipelines earlier runs drew with, so the title starts seconds after instead of minutes.");
+    m.cacheDir = QStringLiteral("{runnerDir}/cache");
+    m.stop = RunnerSpec::Stop::CloseWindow;
+    m.stopGraceMs = 10000;
+    m.embed = RunnerSpec::Embed::Docked;
+    list << m;
+
+    // vix0e0e/VIctory-LITE (v5.3, built on codec-d/cool_fox): the same VIctory runtime tuned for a
+    // 4 GB VRAM and 16 GB RAM PC. It publishes no releases, so it is built from the pinned commit. The
+    // environment is the profile its Play-4GB-VRAM.cmd sets (its author measured 6.9 frames a second on
+    // a GTX 1650 4 GB); the four switches below are the ones players change, and a game's choice
+    // replaces the script's value. Its own warning: mesh shaders are required (GTX 16xx and later).
+    const QList<QPair<QString, QString>> liteProfile = {
+        {QStringLiteral("VICTORY_DYNAMIC_SLOTS"), QStringLiteral("524288")},
+        {QStringLiteral("VICTORY_TEXTURE_STAGE_MB"), QStringLiteral("256")},
+        {QStringLiteral("VICTORY_CARD_BUFFERS_MB"), QStringLiteral("512")},
+        {QStringLiteral("VICTORY_WINDOW_IDLE_MS"), QStringLiteral("2000")},
+        {QStringLiteral("VICTORY_SEND_SPARE_MB"), QStringLiteral("32")},
+        {QStringLiteral("VICTORY_DISPLAY_MODE"), QStringLiteral("1920x1080")},
+        {QStringLiteral("VICTORY_RENDER_SCALE"), QStringLiteral("0.5")},
+        {QStringLiteral("VICTORY_OWN_UPSCALER"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_TEXTURE_MAX_DIM"), QStringLiteral("512")},
+        {QStringLiteral("VICTORY_TEXTURE_MAX_DIM_AUX"), QStringLiteral("256")},
+        {QStringLiteral("VICTORY_TEXTURE_DROP_MIPS"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_TEXTURE_PRESSURE_CAP"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_TEXTURE_ROOM_PERCENT"), QStringLiteral("94")},
+        {QStringLiteral("VICTORY_CARD_ROOM_FOR_TARGETS_MB"), QStringLiteral("1024")},
+        {QStringLiteral("VICTORY_CARD_BUFFERS_MIN_KB"), QStringLiteral("64")},
+        {QStringLiteral("VICTORY_CARD_WINDOWS_MB"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_MEMORY_CARD_MB"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_WINDOW_KB"), QStringLiteral("512")},
+        {QStringLiteral("VICTORY_WINDOW_TAILS"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_POOL_BLOCK_MB"), QStringLiteral("4")},
+        {QStringLiteral("VICTORY_POOL_MAX_KB"), QStringLiteral("512")},
+        {QStringLiteral("VICTORY_TARGET_SWEEP"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_LIBRARY_IDLE_MS"), QStringLiteral("120000")},
+        {QStringLiteral("VICTORY_SNAPSHOT_POOL_MB"), QStringLiteral("128")},
+        {QStringLiteral("VICTORY_EXACT_TRIM"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_DSTORAGE_RAM_ACCOUNTING"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_SCRATCH_SPARE_MB"), QStringLiteral("32")},
+        {QStringLiteral("VICTORY_POOL_IDLE_BLOCKS"), QStringLiteral("2")},
+        {QStringLiteral("VICTORY_STAGING_SPARES"), QStringLiteral("2")},
+        {QStringLiteral("VICTORY_STAGING_PACK"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_TILE_IDLE_RELEASE"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_KEEP_FREED"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_BURY_LAG"), QStringLiteral("8")},
+        {QStringLiteral("VICTORY_RIPE_BLOCKS"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_TEXTURE_STAGE_MS"), QStringLiteral("450")},
+        {QStringLiteral("VICTORY_EARLY_TEXTURES_MS"), QStringLiteral("100")},
+        {QStringLiteral("VICTORY_MAP_THREADS"), QStringLiteral("auto")},
+        {QStringLiteral("VICTORY_UPLOAD_AHEAD"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_SHOW_AFTER"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_LEVELS_ON_DEMAND"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_TEXTURE_NO_WAIT"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_TEXTURE_BACK"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_NO_WATCHDOG"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_BVH_MISS"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_PIPELINE_WAIT_MS"), QStringLiteral("5000")},
+        {QStringLiteral("VICTORY_PIPELINE_WORKERS"), QStringLiteral("10")},
+        {QStringLiteral("VICTORY_PIPELINE_LOWEST"), QStringLiteral("0")},
+        {QStringLiteral("VICTORY_RELAY"), QStringLiteral("2")},
+        {QStringLiteral("VICTORY_CARD_STEPS"), QStringLiteral("2")},
+        {QStringLiteral("VICTORY_WIDE_BACK"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_CARD_REHASH_RUNS"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_JOIN_COPIES"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_JOIN_BARRIERS"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_INDIRECT_WINDOW"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_RELAY_COPY"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_INDIRECT_BATCH"), QStringLiteral("2")},
+        {QStringLiteral("VICTORY_CARD_AWAKE"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_MAX_ANISO"), QStringLiteral("4")},
+        {QStringLiteral("VICTORY_WC_NO_BACK"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_WC_NO_BACK_MIN_KB"), QStringLiteral("1024")},
+        {QStringLiteral("VICTORY_THIN"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_JOIN_PARTS"), QStringLiteral("8")},
+        {QStringLiteral("VICTORY_PORT_CONSTANTS"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_KBM_GTA"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_HELPER_PRIORITY"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_RAW_VIEW_CLAMP"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_PANEL"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_VRAM_STATS"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_SKIP_PIPELINES"), QStringLiteral("02384a60fda6f2d0,731a39171b568298,6b39336022e5e663,81dc252c4d183e30,ced45910ad577dcb,2cb480030989538a,207bf7d2f14a87e6,3cf39f4495b908d0,c7aef9c89f12051f,cb90a66c7fe122aa,96d1ef386a0ddcfb,ca2c77616107b128,822e62ded676ef45,c7213dc64c67638b,d28b4922384831fe,cd34b8dd52ee5c0c,9db486cee396e315,82a2ad6d07417d36,827b309e779552d7,90a0692af4320129,9ffcaff533995118,904e7a51e3fab26c,b8e420aac4197681,dd24ff46af3ae6ee,60b09004fef7f2f1,8f9eb68d0c6dd5cf,71ab19b0a4669299,d3022ba8427bc72c,77edaab306206e9a,4518151afe8c6c09,c968414adaaeb93d,e06a21f3cea46973,b5a672a450b321e2,f16876929fa64f9f,878933b499cfa14d,75bd00da58a1615c,023439f44041b689,aff8936db59182b7,a567b9ef845fb680,409e2cddc90b6d0d,952fd529dd779b27,1a77e876755eff12,64fe9fa3cb71d57f,ce33eeaaf36bce05,cfd83392ec9ae408,3592426e3e9142d8,4a1a6cda9de2974b,14264103296aa43a")},
+        {QStringLiteral("VICTORY_AMBIENT"), QStringLiteral("1.0")},
+        {QStringLiteral("VICTORY_AMBIENT_FLOOR"), QStringLiteral("0.05")},
+        {QStringLiteral("VICTORY_AMBIENT_ONCE"), QStringLiteral("1")},
+        {QStringLiteral("VICTORY_AMBIENT_SHADE"), QStringLiteral("0.5,0.5")},
+        {QStringLiteral("VICTORY_AMBIENT_AIR"), QStringLiteral("2.0")},
+        {QStringLiteral("VICTORY_AMBIENT_MOST"), QStringLiteral("3")},
+        {QStringLiteral("VICTORY_AMBIENT_SPECULAR"), QStringLiteral("1.0")},
+        {QStringLiteral("VICTORY_SHADOW_LIFT"), QStringLiteral("0.8")},
+        {QStringLiteral("VICTORY_SHARPEN"), QStringLiteral("0.55")},
+        {QStringLiteral("VICTORY_LOG"), QStringLiteral("warn")},
+    };
+    RunnerSpec lite;
+    lite.id = QStringLiteral("victory-lite");
+    lite.name = QStringLiteral("VIctory-LITE");
+    lite.repo = QStringLiteral("vix0e0e/VIctory-LITE");
+    lite.badge = QStringLiteral("Low VRAM \u00B7 4 GB card");
+    // a low-VRAM card picks this one whatever its vendor: the other forks are full-size forks
+    lite.recommendFor = RunnerSpec::Vendor::Any;
+    lite.recommendMinVramBytes = 2ULL * 1024 * 1024 * 1024;
+    lite.recommendMaxVramBytes = 6ULL * 1024 * 1024 * 1024;
+    // its own README asks for 16 GB of RAM; a 16 GB PC reports about 15 to 16 GB of usable memory,
+    // so the bar is 14 GiB rather than a number only a 32 GB PC would meet
+    lite.recommendMinRamBytes = 14ULL * 1024 * 1024 * 1024;
+    lite.recommendWhy = QStringLiteral("VIctory-LITE is tuned for a 4 GB VRAM, 16 GB RAM PC");
+    lite.summary = QStringLiteral("VIctory for 4 GB VRAM and 16 GB RAM PCs: 1080p menus over a half-scale world.");
+    lite.licence = QStringLiteral("GPL-3.0");
+    lite.note = QStringLiteral("Plays your own dump; it never bundles, downloads or points at game files. The first setup is a long build, and its first start translates the game's shaders "
+                               "(minutes with a black screen) unless you warm up first. Needs a GPU with hardware mesh shaders and shader model 6.6 (GTX 16xx, RTX 20xx and later, RX 6000 and later, or Arc).");
+    lite.windowsOnly = true;
+    lite.install = RunnerSpec::Install::BuildFromSource;
+    lite.commit = QStringLiteral("f702b8022a9f525787af5f804e97ec0b4cb2e5dd");
+    lite.tree = QStringLiteral("9c5fa4aa2f5c9ef3510ef1fbe5cdc77918176d99");
+    lite.toolchains = {QStringLiteral("git"), QStringLiteral("msvc"), QStringLiteral("rust")};
+    lite.buildSteps = {{QStringLiteral("cargo"), QStringLiteral("build"), QStringLiteral("--locked"), QStringLiteral("--release"), QStringLiteral("-p"), QStringLiteral("victory"),
+                        QStringLiteral("--features"), QStringLiteral("diagnostics"), QStringLiteral("--bins"), QStringLiteral("--target"), QStringLiteral("x86_64-pc-windows-msvc")}};
+    lite.artifacts = {{QStringLiteral("x86_64-pc-windows-msvc/release/victory.exe"), QStringLiteral("victory.exe")}};
+    lite.executable = QStringLiteral("victory.exe");
+    lite.buildNote = QStringLiteral("VIctory-LITE is built from source on this PC: the first setup compiles it (a long build) and needs Git, Rust and the Visual Studio C++ build tools "
+                                    "(installed if missing). Build and first-start times have not been measured yet.");
+    lite.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--console"), QStringLiteral("series-s"), QStringLiteral("--execute")};
+    lite.environment = victoryEnvironment + QList<QPair<QString, QString>>{{QStringLiteral("VICTORY_GAME_DIR"), QStringLiteral("{gameDir}")}} + liteProfile;
+    lite.configFile = QStringLiteral("{runnerDir}/data/victory.toml");
+    lite.configPaths = victoryPaths;
+    lite.settings = {{QStringLiteral("renderScale"), QStringLiteral("Render scale"),
+                      QStringLiteral("VICTORY_RENDER_SCALE: how much of the picture the 3D world is drawn at (0.2 to 1.0); menus and loading screens stay at the display size. Sharper and slower as it grows."),
+                      {QStringLiteral("Default (0.5)"), QStringLiteral("0.4"), QStringLiteral("0.75"), QStringLiteral("1.0 (full)")},
+                      {QString(), QStringLiteral("0.4"), QStringLiteral("0.75"), QStringLiteral("1.0")},
+                      QStringLiteral("VICTORY_RENDER_SCALE"), {}},
+                     {QStringLiteral("displayMode"), QStringLiteral("Display size"),
+                      QStringLiteral("VICTORY_DISPLAY_MODE: the screen size the game reports to the title. 1920x1080 keeps its menus and HUD at 1080p while the world draws at the render scale."),
+                      {QStringLiteral("Default (1920x1080)"), QStringLiteral("1280x720"), QStringLiteral("2560x1440"), QStringLiteral("3840x2160")},
+                      {QString(), QStringLiteral("1280x720"), QStringLiteral("2560x1440"), QStringLiteral("3840x2160")},
+                      QStringLiteral("VICTORY_DISPLAY_MODE"), {}},
+                     {QStringLiteral("textureMaxDim"), QStringLiteral("World texture cap"),
+                      QStringLiteral("VICTORY_TEXTURE_MAX_DIM: the largest edge a BC world texture keeps, in pixels; 512 is its 4 GB default. Off loads them full size."),
+                      {QStringLiteral("Default (512)"), QStringLiteral("256"), QStringLiteral("1024"), QStringLiteral("Off")},
+                      {QString(), QStringLiteral("256"), QStringLiteral("1024"), QStringLiteral("0")},
+                      QStringLiteral("VICTORY_TEXTURE_MAX_DIM"), {}},
+                     {QStringLiteral("texturePressure"), QStringLiteral("VRAM pressure cap"),
+                      QStringLiteral("VICTORY_TEXTURE_PRESSURE_CAP: at 90% of VRAM the world texture cap halves for a moment instead of a scene stall. On by default."),
+                      {QStringLiteral("Default (on)"), QStringLiteral("Off")},
+                      {QString(), QStringLiteral("0")},
+                      QStringLiteral("VICTORY_TEXTURE_PRESSURE_CAP"), {}}};
+    lite.precache = {{{QStringLiteral("shaders"), QStringLiteral("--jobs"), QStringLiteral("{jobs}"), QStringLiteral("{gameDir}")}, QStringLiteral("victory-shaders"), false,
+                      RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Translating shaders")}};
+    lite.precacheMethod = QStringLiteral("victory.exe shaders");
+    lite.precacheNote = QStringLiteral("Translates every shader in the game; its first start otherwise does that while a black screen plays. Its own README recommends this once.");
+    lite.cacheDir = victoryCache;
+    // its base, cool_fox, ignores a close request: the window's own close command ends it
+    lite.stop = RunnerSpec::Stop::SysCommandClose;
+    lite.stopGraceMs = 5000;
+    lite.embed = RunnerSpec::Embed::Docked;
+    list << lite;
+
     return list;
 }
 
