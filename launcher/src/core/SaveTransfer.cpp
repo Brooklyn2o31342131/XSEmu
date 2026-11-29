@@ -54,7 +54,7 @@ const QString& SaveTransfer::titleId()
     return id;
 }
 
-QList<SaveTransfer::Target> SaveTransfer::targets(const AppSettings& settings)
+QList<SaveTransfer::Target> SaveTransfer::targets(const AppSettings& settings, const QList<const RunnerSpec*>& runners)
 {
     const QString scid = QStringLiteral("00000000-0000-0000-0000-00007952987a");
     const auto env = LaunchConfig::runEnvironment(QProcessEnvironment::systemEnvironment(), settings, titleId());
@@ -62,21 +62,23 @@ QList<SaveTransfer::Target> SaveTransfer::targets(const AppSettings& settings)
     const QString coreData = configured.isEmpty() ? Paths::dataRoot()
         : QDir(QFileInfo(settings.emulatorPath()).absolutePath()).absoluteFilePath(configured);
     QList<Target> result;
-    for (const RunnerSpec& spec : Runners::curated()) {
-        if (spec.isBuiltIn()) {
-            result.append(Target{spec.id, QDir(coreData).filePath(titleId() + QStringLiteral("/gamesave/") + scid), SaveStore::Format::Core});
+    for (const RunnerSpec* spec : runners) {
+        if (!spec)
+            continue;
+        if (spec->isBuiltIn()) {
+            result.append(Target{spec->id, QDir(coreData).filePath(titleId() + QStringLiteral("/gamesave/") + scid), SaveStore::Format::Core});
             continue;
         }
-        const auto tokens = spec.tokens({}, {}, titleId(), QStringLiteral("lockhart"), 0);
-        const QString victoryData = QDir::fromNativeSeparators(spec.processEnvironment(tokens, settings.runnerOptions(spec.id), false)
+        // a runner's save layout is whatever its own environment says it reads: the VIctory lineage
+        // points VICTORY_DATA_DIR at its profile, and a runner with no such variable has no layout
+        // the launcher can verify, custom or not
+        const auto tokens = spec->tokens({}, {}, titleId(), QStringLiteral("lockhart"), 0);
+        const QString victoryData = QDir::fromNativeSeparators(spec->processEnvironment(tokens, settings.runnerOptions(spec->id), false)
                                                                    .value(QStringLiteral("VICTORY_DATA_DIR")));
-        const bool victory = spec.id == QLatin1String("kelvaroq") || spec.id == QLatin1String("victory-dexnom")
-                             || spec.id == QLatin1String("victory-7900xtx") || spec.id == QLatin1String("victory-nvidia")
-                             || spec.id == QLatin1String("coolfox") || spec.id == QLatin1String("percyscarlett");
-        if (victory && QDir::isAbsolutePath(victoryData))
-            result.append(Target{spec.id, QDir(victoryData).filePath(QStringLiteral("7952987A/saves/0009000000000001/") + scid), SaveStore::Format::Victory});
+        if (!victoryData.isEmpty() && QDir::isAbsolutePath(victoryData))
+            result.append(Target{spec->id, QDir(victoryData).filePath(QStringLiteral("7952987A/saves/0009000000000001/") + scid), SaveStore::Format::Victory});
         else
-            result.append(Target{spec.id, {}, std::nullopt});
+            result.append(Target{spec->id, {}, std::nullopt});
     }
     return result;
 }
