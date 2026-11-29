@@ -533,12 +533,12 @@ QString RunnerManager::busyId() const
     return m_task ? m_taskId : QString();
 }
 
-bool RunnerManager::install(const QString& id, QString* error)
+bool RunnerManager::install(const QString& id, QString* error, std::function<void()> starting)
 {
-    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), error);
+    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), error, std::move(starting));
 }
 
-bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed, QString* error)
+bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed, QString* error, std::function<void()> starting)
 {
     const Status now = status(id);
     if (now.updateVersion != confirmed.updateVersion || now.updateFromUpstream != confirmed.updateFromUpstream
@@ -548,10 +548,10 @@ bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed,
             *error = QStringLiteral("The update changed since this window opened. Close it and choose Update again to see what will be installed.");
         return false;
     }
-    return install(id, error);
+    return install(id, error, std::move(starting));
 }
 
-bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, QString* error)
+bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, QString* error, std::function<void()> starting)
 {
     auto refuse = [error](const QString& why) {
         if (error)
@@ -614,6 +614,8 @@ bool RunnerManager::installVersion(const QString& id, const QString& installedVe
         emit stateChanged(id);
         emit installFinished(id, ok, why);
     });
+    if (starting)
+        starting();
     m_task->start();
     emit changed(id);
     emit stateChanged(id);

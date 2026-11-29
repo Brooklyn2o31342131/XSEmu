@@ -255,16 +255,14 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     go->setObjectName(QStringLiteral("confirmInstall"));
     QObject::connect(go, &Button::clicked, d, [d, &s, runnerId, st, lead, confirmed = std::move(confirmed)] {
         // exactly the version this dialog showed: a check that found something else meanwhile refuses,
-        // rather than installing a release the person never saw. confirmed() follows a started install.
+        // rather than installing a release the person never saw. confirmed() runs as the install starts.
         QString error;
-        if (!s.runners.installConfirmed(runnerId, st, &error)) {
+        if (!s.runners.installConfirmed(runnerId, st, &error, confirmed)) {
             lead->setText(error);
             lead->setRole(Theme::Role::Danger);
             return;
         }
         d->dismiss();
-        if (confirmed)
-            confirmed();
     });
     d->addButton(go);
     d->open();

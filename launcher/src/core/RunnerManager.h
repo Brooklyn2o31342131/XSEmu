@@ -94,12 +94,16 @@ public:
     RunnerUpdate& updates() const; // the cached results, the last check time, and the quiet failure
 
     // Install, or update to the newest version there is: the compiled pin, or a newer release or
-    // commit the update check found. Returns false with *error when it cannot start now.
-    bool install(const QString& id, QString* error = nullptr);
+    // commit the update check found. Returns false with *error when it cannot start now. `starting`
+    // runs once the install is accepted, immediately before its first step: a synchronous failure
+    // reports installFinished inside this call, so a caller that records the install for its progress
+    // UI does it here, not after the call returns.
+    bool install(const QString& id, QString* error = nullptr, std::function<void()> starting = {});
     // Install exactly the update a confirmation showed (Status::updateVersion and its verification).
     // Refused with *error when a check found something else meanwhile, so a dialog cannot confirm one
     // release and install another; the caller asks again with the new state.
-    bool installConfirmed(const QString& id, const Status& confirmed, QString* error = nullptr);
+    bool installConfirmed(const QString& id, const Status& confirmed, QString* error = nullptr,
+                          std::function<void()> starting = {});
     void cancel();
     // Delete the runner's folder on a worker thread (state Uninstalling meanwhile; uninstalled()
     // follows). Refused with *error while busyReason() says why, a running game or pre-cache included.
@@ -168,7 +172,8 @@ private:
     // even when it is newer than the pin): false when this launcher cannot make it again.
     bool specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const;
     // install(), resolved against installedVersion rather than the record where it now lives.
-    bool installVersion(const QString& id, const QString& installedVersion, QString* error);
+    bool installVersion(const QString& id, const QString& installedVersion, QString* error,
+                        std::function<void()> starting = {});
 
     void applyLocations();
     void setLocation(const QString& id, const QString& folder);
