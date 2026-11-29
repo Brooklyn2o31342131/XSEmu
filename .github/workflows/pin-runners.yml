@@ -6,14 +6,17 @@
 # older build than upstream has while the card already offers the newer one.
 #
 # scripts/pin_runners.py asks each pinned runner's GitHub repository for its newest release and moves
-# the pin only when the release publishes a digest for the same asset name. This workflow builds and
-# tests the result, opens one PR for the day's bumps, and merges it itself when the diff touches
-# nothing but the releaseTag and assetSha256 lines and those suites pass. Anything wider — a renamed
-# asset, a release without a digest, a source build — is reported and never bumped.
+# the pin only when that release publishes a digest for the same asset name, and only when its tag is
+# a plain version string (a tag is spliced into a C++ literal, so a tag holding a quote or a newline
+# is refused: otherwise an upstream publisher could put code in this repository's next build).
 #
-# GITHUB_TOKEN: the scripts read it for the API (5000 requests an hour instead of 60) and the run
-# pushes and opens its PR with it. A PR opened with that token triggers no workflows of its own,
-# which is why the suites run here, on the tree the PR carries, before the merge.
+# After the rewrite the diff must be nothing but those two literal lines. Only then does the job build
+# and test it, open the day's PR and merge it itself. A wider diff is thrown away unbuilt — it means
+# the script changed behaviour, which is a human's decision, not something to compile and push.
+#
+# The token is not in the job's environment: each step that needs it asks for it, so a build never
+# holds a credential. A PR opened with GITHUB_TOKEN gets no workflows of its own, which is why the
+# suites run here, on the tree the PR carries, before the merge.
 name: Pin runners
 
 on:
@@ -31,49 +34,47 @@ concurrency:
 
 jobs:
   pin:
+    # the run writes a branch off main; a dispatch from a feature branch must not carry that branch in
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    env:
-      GITHUB_TOKEN: ${{ github.token }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: main
           persist-credentials: false
-      - name: Look for newer releases
+      - name: Look for newer releases, and keep only a pins-only rewrite
         id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/pin_runners.py --write --report pin-report.json | tee pin.log
           if git diff --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "nothing is behind" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
+          files=$(git diff --name-only)
+          git diff -U0 > pin.diff
+          if [ "$files" != "launcher/src/core/Runner.cpp" ] || ! python3 scripts/pin_runners.py --verify-diff pin.diff; then
+            # anything else in the diff is code this workflow must not build, so it never leaves here
+            git checkout -- .
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Discarded: the rewrite was wider than the pins"
+              echo '```'
+              cat pin.diff
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
           {
             echo "### Pins"
             echo '```'
             cat pin.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Check the diff touches only the pins
-        id: narrow
-        if: steps.look.outputs.changed == 'true'
-        run: |
-          files=$(git diff --name-only)
-          if [ "$files" != "launcher/src/core/Runner.cpp" ]; then
-            echo "narrow=false" >> "$GITHUB_OUTPUT"
-            echo "the bump also touched: $files"
-            exit 0
-          fi
-          git diff -U0 > pin.diff
-          if python3 scripts/pin_runners.py --verify-diff pin.diff; then
-            echo "narrow=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "narrow=false" >> "$GITHUB_OUTPUT"
-            cat pin.diff
-          fi
-      # The suites run on the bumped tree. Without a narrow diff the step still runs, so the run says
-      # whether the wider change is sound; only a narrow one merges itself afterwards.
       - name: Install Qt 6 and build tools
         if: steps.look.outputs.changed == 'true'
         run: |
@@ -95,29 +96,33 @@ jobs:
       - name: Open the pull request
         id: pr
         if: steps.look.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # checkout was made without persisted credentials, so the push carries the run's token itself
+          # checkout was made without persisted credentials, so the push carries this step's token
           git config --local http.https://github.com/.extraheader "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w0)"
           branch="pin/runners-$(date -u +%Y%m%d)"
           git checkout -b "$branch"
           git commit -am "Launcher: pin runners to their latest releases"
           git push origin "$branch"
-          python3 - "$branch" <<'PY' > pin-pr.md
-          import json, sys
+          python3 - <<'PY' > pin-pr.md
+          import json
           moves = json.load(open("pin-report.json"))
           print("Moves the pinned release of each runner whose own repository published a newer one, "
-                "when that release publishes a SHA-256 digest for the same asset name. Written by "
-                "`.github/workflows/pin-runners.yml` from `scripts/pin_runners.py`.\n")
+                "when that release publishes a SHA-256 digest for the same asset name and its tag is a "
+                "plain version string. Written by `.github/workflows/pin-runners.yml` from "
+                "`scripts/pin_runners.py`.\n")
           print("| Runner | Repository | Was | Now | SHA-256 |")
           print("| --- | --- | --- | --- | --- |")
           for m in moves:
               print(f"| `{m['id']}` | {m['repo']} | `{m['from']}` | `{m['to']}` | `{m['sha256']}` |")
-          print("\nSkipped, and left for a person: any runner whose newest release has no digest, renames its "
-                "asset, or builds from source.\n")
-          print("**Tested**\n\n- The launcher suite on the bumped tree: configure, build with warnings as "
-                "errors, `ctest` — see this run's log.\n- `python3 -m unittest discover -s scripts -p "
+          print("\nSkipped and left for a person: any runner whose newest release has no digest, renames "
+                "its asset, carries a tag that is not a plain version, or builds from source.\n")
+          print("**Tested**\n\n- The launcher suite on the bumped tree in this run: configure, build with "
+                "warnings as errors, `ctest`.\n- `python3 -m unittest discover -s scripts -p "
                 "'test_pin_runners.py'`.\n\n**Not tested**\n\n- No game run: a pin says which release a fresh "
                 "install downloads, not how a title behaves with it.\n\n**AI use**\n\n- Written by the "
                 "scheduled workflow; the version, asset name and digest come from GitHub's REST API.")
@@ -133,13 +138,13 @@ jobs:
       # above are the gate. A protected branch may still refuse this merge; then the PR is left open
       # with the suites' result in its body, which is what a person reads anyway.
       - name: Merge it when the change is only pins
-        if: steps.look.outputs.changed == 'true' && steps.narrow.outputs.narrow == 'true' && steps.test.outcome == 'success'
+        if: steps.look.outputs.changed == 'true' && steps.test.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if gh pr merge "${{ steps.pr.outputs.url }}" --squash --delete-branch; then
             echo "merged ${{ steps.pr.outputs.url }}" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "left ${{ steps.pr.outputs.url }} open: the branch refused the merge, so a person merges it" >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Say why a wider change was left alone
-        if: steps.look.outputs.changed == 'true' && steps.narrow.outputs.narrow != 'true'
-        run: echo "the diff was wider than the pins, so ${{ steps.pr.outputs.url }} waits for a person" >> "$GITHUB_STEP_SUMMARY"

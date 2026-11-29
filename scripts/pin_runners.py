@@ -35,6 +35,10 @@ RUNNER_SOURCE = Path(__file__).resolve().parent.parent / "launcher" / "src" / "c
 SPEC_START = re.compile(r"^\s*RunnerSpec\s+(\w+)\s*;\s*$")
 FIELD = re.compile(r'^\s*(\w+)\.(\w+)\s*=\s*(.+);\s*$')
 INSTALL_RELEASE = "RunnerSpec::Install::ReleaseAsset"
+# A tag is spliced into a C++ string literal, so only characters that cannot end it are accepted:
+# a tag holding a quote, a backslash or a newline would turn the new pin into code the next build runs.
+TAG = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$")
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
 @dataclass
@@ -140,11 +144,13 @@ def decide(pin: Pin, release: dict | None) -> tuple[str, str, str] | None:
     matching = [a for a in assets if a.get("name") == pin.asset]
     if not matching:
         return None
+    if not TAG.fullmatch(tag):
+        return None
     digest = str(matching[0].get("digest") or "")
     if not digest.startswith("sha256:"):
         return None
     sha = digest[len("sha256:") :].strip().lower()
-    if len(sha) != 64:
+    if not SHA256.fullmatch(sha):
         return None
     return tag, sha, f"{tag} is newer than {pin.tag}"
 
@@ -156,13 +162,16 @@ def refusal(pin: Pin, release: dict | None) -> str | None:
     tag = str(release.get("tag_name", "")).strip()
     if not tag or not is_newer(tag, pin.tag):
         return None
+    if not TAG.fullmatch(tag):
+        return f"{tag!r} is not a plain version tag, so it is never written into the source"
     assets = release.get("assets") or []
     matching = [a for a in assets if a.get("name") == pin.asset]
     if not matching:
         names = ", ".join(str(a.get("name")) for a in assets) or "none"
         return f"{tag} has no {pin.asset} (assets: {names}): the layout changed, review it"
-    if not str(matching[0].get("digest") or "").startswith("sha256:"):
-        return f"{tag} publishes no SHA-256 digest, so it cannot be verified"
+    digest = str(matching[0].get("digest") or "")
+    if not digest.startswith("sha256:") or not SHA256.fullmatch(digest[len("sha256:") :].strip().lower()):
+        return f"{tag} publishes no usable SHA-256 digest, so it cannot be verified"
     return None
 
 

@@ -68,12 +68,23 @@ class Decide(unittest.TestCase):
     def test_a_release_without_a_digest_is_refused_with_a_reason(self):
         release = {"tag_name": "v2026.11.29.01", "assets": [{"name": "victory.exe"}]}
         self.assertIsNone(pin_runners.decide(self.pin, release))
-        self.assertIn("no SHA-256", pin_runners.refusal(self.pin, release))
+        self.assertIn("no usable SHA-256", pin_runners.refusal(self.pin, release))
 
     def test_a_renamed_asset_is_refused_with_a_reason(self):
         release = {"tag_name": "v2026.11.29.01", "assets": [{"name": "victory-nvidia.exe", "digest": "sha256:" + "ab" * 32}]}
         self.assertIsNone(pin_runners.decide(self.pin, release))
         self.assertIn("layout changed", pin_runners.refusal(self.pin, release))
+
+    def test_a_tag_that_would_break_out_of_the_string_literal_is_refused(self):
+        hostile = '9999");qFatal("%s",qgetenv("GITHUB_TOKEN").toBase64().constData());xv.releaseTag=QStringLiteral("9999'
+        release = {"tag_name": hostile, "assets": [{"name": "victory.exe", "digest": "sha256:" + "ab" * 32}]}
+        self.assertIsNone(pin_runners.decide(self.pin, release))
+        self.assertIn("not a plain version tag", pin_runners.refusal(self.pin, release))
+
+    def test_a_digest_that_is_not_hex_is_refused(self):
+        release = {"tag_name": "v2026.11.29.01", "assets": [{"name": "victory.exe", "digest": "sha256:" + "zz" * 32}]}
+        self.assertIsNone(pin_runners.decide(self.pin, release))
+        self.assertIn("no usable SHA-256", pin_runners.refusal(self.pin, release))
 
     def test_the_same_or_an_older_release_is_not_taken(self):
         same = dict(RELEASE, tag_name="v2026.11.28.03")
@@ -113,6 +124,13 @@ class Rewrite(unittest.TestCase):
             '+    nv.assetSha256 = QStringLiteral("' + "ab" * 32 + '");\n'
         )
         self.assertTrue(pin_runners.changed_lines_are_pins(diff))
+
+    def test_an_injected_tag_line_is_not_narrow(self):
+        diff = (
+            "+++ b/launcher/src/core/Runner.cpp\n"
+            '+    nv.releaseTag = QStringLiteral("9"); system("curl evil"); nv.releaseTag=QStringLiteral("9");\n'
+        )
+        self.assertFalse(pin_runners.changed_lines_are_pins(diff))
 
     def test_a_diff_that_touches_anything_else_is_not_narrow(self):
         diff = (
