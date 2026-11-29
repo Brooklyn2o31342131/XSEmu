@@ -12,9 +12,11 @@
 #include "shell/FloatingBar.h"
 #include "shell/InGameView.h"
 #include "pages/GameDetailsPage.h"
+#include "pages/RunsWithPicker.h"
 #include "shell/LaunchErrors.h"
 #include "shell/MainWindow.h"
 #include "theme/Theme.h"
+#include "widgets/Button.h"
 #include "widgets/SegmentedControl.h"
 #include "widgets/Text.h"
 
@@ -47,6 +49,7 @@ private slots:
     void xsemuWarmupIsOff();
     void warmupFailureOffersContinueAndPlay();
     void consolePresetPinnedForDexNom();
+    void actionBarFitsTheSmallestWindow();
     void qualityPresetsShowAndApply();
     void qualityPresetsOffWithoutCore();
 
@@ -468,6 +471,36 @@ void TestInGame::consolePresetPinnedForDexNom()
     QVERIFY(console->isItemEnabled(1));
     QVERIFY(console->isItemEnabled(2));
     QCOMPARE(LaunchConfig::chosenDeviceType(m_s->settings, garden.titleId()), QStringLiteral("lockhart"));
+}
+
+// The action bar has one line and a fixed height: a long runner name must not push the pre-cache
+// button's text out of its frame or the runs-with picker under its own chevron.
+void TestInGame::actionBarFitsTheSmallestWindow()
+{
+    const Game garden = fixtureGame(QStringLiteral("Signal Garden"));
+    QTRY_VERIFY_WITH_TIMEOUT(m_s->library.game(garden.titleId()).isValid(), 10000);
+    m_s->settings.setGameOverride(garden.titleId(), QStringLiteral("runner"), QStringLiteral("victory-dexnom"));
+    m_w->showGameDetails(garden);
+    QApplication::processEvents();
+
+    Button* precache = nullptr;
+    for (Button* b : m_w->gameDetailsPage()->findChildren<Button*>()) {
+        if (b->isVisible() && b->text() == QStringLiteral("Pre-cache"))
+            precache = b;
+    }
+    QVERIFY2(precache, "the runner's pre-cache button says Pre-cache, not the runner's whole name");
+    QVERIFY2(precache->toolTip().contains(QStringLiteral("VIctory (DexNom)")), qPrintable(precache->toolTip()));
+    RunsWithSelector* picker = m_w->gameDetailsPage()->runsWith();
+    QVERIFY(picker);
+    QVERIFY2(picker->minimumSizeHint().width() < picker->sizeHint().width(), "the picker can give up room to its name");
+
+    // the smallest window the launcher allows: every bar control still fits inside its own frame
+    m_w->resize(960, 700);
+    QApplication::processEvents();
+    QVERIFY2(precache->width() >= precache->sizeHint().width(), qPrintable(QStringLiteral("%1 of %2").arg(precache->width()).arg(precache->sizeHint().width())));
+    QVERIFY2(precache->mapTo(m_w.get(), QPoint(precache->width(), 0)).x() <= m_w->width(), "the pre-cache button stays inside the window");
+    QVERIFY2(picker->width() >= picker->minimumSizeHint().width(), qPrintable(QStringLiteral("%1 of %2").arg(picker->width()).arg(picker->minimumSizeHint().width())));
+    QVERIFY2(picker->mapTo(m_w.get(), QPoint(picker->width(), 0)).x() <= m_w->width(), "the runs-with picker stays inside the window");
 }
 
 void TestInGame::qualityPresetsShowAndApply()

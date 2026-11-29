@@ -265,6 +265,13 @@ QString RunsWithSelector::trailing() const
     return runnerId() == m_s.settings.defaultRunner() ? QStringLiteral("Default") : QString();
 }
 
+QSize RunsWithSelector::minimumSizeHint() const
+{
+    // narrow enough for the smallest window: "Runs with", the icon, an elided name and the chevron
+    const int label = QFontMetrics(Theme::font(13)).horizontalAdvance(QStringLiteral("Runs with"));
+    return {label + 10 + 8 + 20 + 8 + 60 + 8 + 12 + 22, 36};
+}
+
 QSize RunsWithSelector::sizeHint() const
 {
     const RunnerSpec* spec = m_s.runners.spec(runnerId());
@@ -272,7 +279,8 @@ QSize RunsWithSelector::sizeHint() const
     const int name = QFontMetrics(Theme::font(13, 600)).horizontalAdvance(spec ? spec->name : QString());
     const QString tail = trailing();
     const int tailW = tail.isEmpty() ? 0 : 6 + QFontMetrics(Theme::font(12)).horizontalAdvance(tail);
-    return {label + 10 + 8 + 20 + 8 + name + tailW + 8 + 12 + 10, 36};
+    // the name and the "Default" tail end 8 px before the chevron, so neither runs under it
+    return {label + 10 + 8 + 20 + 8 + name + tailW + 8 + 12 + 22, 36};
 }
 
 void RunsWithSelector::paintEvent(QPaintEvent*)
@@ -305,16 +313,23 @@ void RunsWithSelector::paintEvent(QPaintEvent*)
     x += 28;
     p.setFont(Theme::font(13, 600));
     p.setPen(Theme::color(Theme::Role::Text));
-    const int name = p.fontMetrics().horizontalAdvance(spec->name);
-    p.drawText(QRect(x, 0, name + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, spec->name);
-    x += name;
+    const int chevronLeft = int(box.right()) - 22;
     const QString tail = trailing();
-    if (!tail.isEmpty()) {
-        x += 6;
-        p.setFont(Theme::font(12));
-        p.setPen(Theme::color(Theme::Role::Text3));
-        const int w = p.fontMetrics().horizontalAdvance(tail);
-        p.drawText(QRect(x, 0, w + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, tail);
+    const int tailW = tail.isEmpty() ? 0 : 6 + QFontMetrics(Theme::font(12)).horizontalAdvance(tail);
+    const int room = chevronLeft - 8 - x; // the name and the tail end 8 px before the chevron
+    const int name = p.fontMetrics().horizontalAdvance(spec->name);
+    if (name + tailW > room) {
+        p.drawText(QRect(x, 0, qMax(0, room), height()), Qt::AlignVCenter | Qt::AlignLeft,
+                   p.fontMetrics().elidedText(spec->name, Qt::ElideRight, qMax(0, room)));
+    } else {
+        p.drawText(QRect(x, 0, name + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, spec->name);
+        if (!tail.isEmpty()) {
+            x += name + 6;
+            p.setFont(Theme::font(12));
+            p.setPen(Theme::color(Theme::Role::Text3));
+            const int w = p.fontMetrics().horizontalAdvance(tail);
+            p.drawText(QRect(x, 0, w + 1, height()), Qt::AlignVCenter | Qt::AlignLeft, tail);
+        }
     }
     Icon::paint(p, QRectF(box.right() - 22, (height() - 12) / 2.0, 12, 12), QStringLiteral("chevron-down"), Theme::color(Theme::Role::Text3), 12);
 }
