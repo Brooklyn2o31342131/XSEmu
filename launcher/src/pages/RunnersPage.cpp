@@ -332,8 +332,13 @@ public:
         }
         RunnerUi::updatePrecacheBadge(m_precache, m_spec, m_s.settings.xsemuWarmup());
         m_default->setVisible(m_s.settings.defaultRunner() == m_spec.id);
-        m_recommended->setVisible(!m_spec.isBuiltIn() && RunnerUi::recommendation(m_s).runnerId == m_spec.id);
-        m_detail->setText(RunnerUi::statusDetail(m_s, m_spec, st));
+        const Runners::Recommendation rec = RunnerUi::recommendation(m_s);
+        m_recommended->setText(RunnerUi::recommendedBadge(rec));
+        m_recommended->setVisible(!m_spec.isBuiltIn() && rec.runnerId == m_spec.id);
+        // a runner Windows 10 cannot start yet says so here, where its install state is, until the file is there
+        const QString runtime = RunnerUi::runtimeWarning(m_spec);
+        m_detail->setText(runtime.isEmpty() ? RunnerUi::statusDetail(m_s, m_spec, st) : runtime);
+        m_detail->setToolTip(RunnerUi::runtimeWarningDetail(m_spec));
         m_detail->setMinimumWidth(qMin(260, QFontMetrics(m_detail->font()).horizontalAdvance(m_detail->text()) + 2));
         m_detail->setVisible(st.state != S::Failed);
         const bool leftOver = st.state == S::Failed && !st.installedVersion.isEmpty();
