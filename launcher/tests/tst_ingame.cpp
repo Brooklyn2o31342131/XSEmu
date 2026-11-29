@@ -516,9 +516,10 @@ void TestInGame::actionBarFitsTheSmallestWindow()
     QCOMPARE(gameCard->mapTo(m_w->gameDetailsPage(), QPoint()).x(), cacheCard->mapTo(m_w->gameDetailsPage(), QPoint()).x());
     m_w->resize(1900, 900);
     QTRY_VERIFY_WITH_TIMEOUT(contents->width() <= m_w->gameDetailsPage()->width(), 2000);
-    QVERIFY2(cacheCard->mapTo(m_w->gameDetailsPage(), QPoint()).x() > gameCard->mapTo(m_w->gameDetailsPage(), QPoint()).x(),
-             "two columns on a wide window");
+    QTRY_VERIFY2_WITH_TIMEOUT(cacheCard->mapTo(m_w->gameDetailsPage(), QPoint()).x() > gameCard->mapTo(m_w->gameDetailsPage(), QPoint()).x(),
+                              "two columns on a wide window", 2000);
     QVERIFY2(picker->mapTo(m_w.get(), QPoint(picker->width(), 0)).x() <= m_w->width(), "the bar still fits at 1900");
+    m_w->resize(1280, 800);
 }
 
 // Every shipped page feature has a surface in the redesigned pages: the DexNom pin on the runner
