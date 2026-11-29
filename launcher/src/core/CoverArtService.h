@@ -200,7 +200,7 @@ private:
     bool holdOnRateLimit(QNetworkReply* reply);
     // Switches to fallbackBase() and runs again when the reply is a connection error or a 5xx.
     bool retryOnFallback(QNetworkReply* reply, std::function<void()> again);
-    bool cachedAnswer(const QUrl& url, std::function<void(int, const QByteArray&)> done);
+    bool cachedAnswer(const QUrl& url, QObject* context, std::function<void(int, const QByteArray&)> done);
     void rememberAnswer(const QUrl& url, int status, const QByteArray& body, int ttlSeconds);
     void finishCurrent();
     void dropStaged();

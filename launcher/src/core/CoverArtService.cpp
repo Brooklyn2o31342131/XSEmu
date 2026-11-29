@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPointer>
 #include <QNetworkRequest>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -521,12 +522,16 @@ void CoverArtService::search(const QString& term, QObject* context, std::functio
         const QString said = errorFromBody(body);
         done({}, said.isEmpty() ? QStringLiteral("SteamGridDB answered %1.").arg(status) : said);
     };
-    if (cachedAnswer(url, answer))
+    if (cachedAnswer(url, context, answer))
         return;
     QNetworkReply* reply = apiGet(url);
-    connect(reply, &QNetworkReply::finished, context, [this, reply, url, needle, context, done, answer] {
+    const QPointer<QObject> caller(context);
+    connect(reply, &QNetworkReply::finished, context, [this, reply, url, needle, caller, done, answer] {
         reply->deleteLater();
-        if (retryOnFallback(reply, [this, needle, context, done] { search(needle, context, done); }))
+        if (retryOnFallback(reply, [this, needle, caller, done] {
+                if (QObject* alive = caller.data())
+                    search(needle, alive, done);
+            }))
             return;
         const int status = httpStatus(reply);
         const QByteArray body = reply->readAll();
@@ -671,12 +676,16 @@ bool CoverArtService::holdOnRateLimit(QNetworkReply* reply)
     return true;
 }
 
-bool CoverArtService::cachedAnswer(const QUrl& url, std::function<void(int, const QByteArray&)> done)
+bool CoverArtService::cachedAnswer(const QUrl& url, QObject* context, std::function<void(int, const QByteArray&)> done)
 {
     const ArtApiCache::Answer answer = m_apiCache.get(cacheKey(url));
     if (!answer.valid())
         return false;
-    QTimer::singleShot(0, this, [done = std::move(done), answer] { done(answer.status, answer.body); });
+    if (!context)
+        return true; // nobody left to deliver to; the answer stays cached
+    // The caller's object is the timer's context, so a dialog that closes before this runs cancels
+    // it, the way a destroyed context used to drop the reply signal.
+    QTimer::singleShot(0, context, [done = std::move(done), answer] { done(answer.status, answer.body); });
     return true;
 }
 
@@ -703,7 +712,7 @@ bool CoverArtService::retryOnFallback(QNetworkReply* reply, std::function<void()
 void CoverArtService::startSearch()
 {
     const QUrl url = searchUrl(base(), searchTerm(m_job.game));
-    if (cachedAnswer(url, [this](int status, const QByteArray& body) { onSearch(status, body, QString()); }))
+    if (cachedAnswer(url, this, [this](int status, const QByteArray& body) { onSearch(status, body, QString()); }))
         return;
     QNetworkReply* reply = apiGet(url);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
@@ -753,7 +762,7 @@ void CoverArtService::fetchKind(size_t index)
     const CoverCache::Kind kind = CoverCache::kKinds[index];
     if (m_job.missingOnly) {
         const CoverCache::Entry old = m_cache.entry(m_job.game.titleId());
-        if (!old.file(kind).isEmpty()) {
+        if (!old.file(kind).isEmpty() && QFileInfo(QDir(m_cache.dir()).filePath(old.file(kind))).isFile()) {
             m_found.file(kind) = old.file(kind);
             m_found.authors[size_t(kind)] = old.authors[size_t(kind)];
             fetchKind(index + 1);
@@ -761,7 +770,7 @@ void CoverArtService::fetchKind(size_t index)
         }
     }
     const QUrl url = artUrl(base(), kind, m_found.gameId);
-    if (cachedAnswer(url, [this, index, url](int status, const QByteArray& body) { onArt(index, url, status, body, QString()); }))
+    if (cachedAnswer(url, this, [this, index, url](int status, const QByteArray& body) { onArt(index, url, status, body, QString()); }))
         return;
     QNetworkReply* reply = apiGet(url);
     connect(reply, &QNetworkReply::finished, this, [this, reply, index, url] {
