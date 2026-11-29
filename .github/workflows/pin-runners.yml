@@ -26,6 +26,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
   pull-requests: write
 
 concurrency:
@@ -62,10 +63,31 @@ jobs:
             echo "changed=false" >> "$GITHUB_OUTPUT"
             {
               echo "### Discarded: the rewrite was wider than the pins"
-              echo '```'
+              echo '```diff'
               cat pin.diff
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
+            # the diff dies with the run otherwise: put it where a person will find it, and keep it
+            # to one issue so a repeated failure comments instead of filing a new one every night
+            {
+              echo "The daily pin run found newer upstream releases, but the rewrite touched more than the"
+              echo "releaseTag and assetSha256 lines, so it was thrown away unbuilt — code an upstream"
+              echo "repository can influence is never compiled by this job."
+              echo
+              echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              echo
+              echo '```diff'
+              cat pin.diff
+              echo '```'
+              echo
+              echo "A manual bump is a normal pull request against \`launcher/src/core/Runner.cpp\`."
+            } > pin-problem.md
+            existing=$(gh issue list --state open --search '"Pin runner: manual bump needed" in:title' --json number --jq '.[0].number // empty')
+            if [ -n "$existing" ]; then
+              gh issue comment "$existing" --body-file pin-problem.md
+            else
+              gh issue create --title "Pin runner: manual bump needed" --body-file pin-problem.md
+            fi
             exit 1
           fi
           echo "changed=true" >> "$GITHUB_OUTPUT"
