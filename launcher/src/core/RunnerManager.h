@@ -160,8 +160,9 @@ private:
     // The spec that installs this exact version again (a rebuild in another folder keeps what is
     // installed, even when it is newer than the pin): false when this launcher cannot make it again.
     bool specForVersion(const RunnerSpec& spec, const QString& version, RunnerSpec* out) const;
-    // install(), resolved against installedVersion rather than the record where it now lives.
-    bool installVersion(const QString& id, const QString& installedVersion, QString* error);
+    // install(), resolved against installedVersion rather than the record where it now lives; a
+    // rebuild keeps that version when keepInstalledVersion is set instead of taking a newer one.
+    bool installVersion(const QString& id, const QString& installedVersion, bool keepInstalledVersion, QString* error);
 
     void applyLocations();
     void setLocation(const QString& id, const QString& folder);

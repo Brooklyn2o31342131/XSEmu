@@ -173,16 +173,18 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     const RunnerManager::Status st = s.runners.status(runnerId);
     const bool build = spec->install == RunnerSpec::Install::BuildFromSource;
     const bool update = st.state == RunnerManager::State::UpdateAvailable;
-    const bool upstream = update && st.updateFromUpstream;
-    const QString target = update && !st.updateVersion.isEmpty() ? st.updateVersion : spec->pinnedVersion();
+    // what install() will take, also when a failed copy is being repaired: the dialog names it
+    const bool newer = !st.updateVersion.isEmpty();
+    const bool upstream = st.updateFromUpstream;
+    const QString target = newer ? st.updateVersion : spec->pinnedVersion();
     auto* d = new Dialog(window, 520);
     d->setIcon(QStringLiteral("download"), int(Theme::Tone::Accent));
     d->setTitle(QStringLiteral("%1 %2?").arg(update ? QStringLiteral("Update") : QStringLiteral("Install"), spec->name));
     auto* lead = new Label(spec->custom ? QStringLiteral("This project and its dependencies can run code during the build. Continue only if you trust the pinned source.")
-                                       : build ? (update ? QStringLiteral("XSEmu Launcher fetches the newer source and builds it on this PC; the copy you have keeps working until that finishes.")
-                                                         : QStringLiteral("XSEmu Launcher downloads the pinned source and builds it on this PC."))
-                                               : (update ? QStringLiteral("XSEmu Launcher downloads the newer release and checks it before it replaces the copy you have.")
-                                                         : QStringLiteral("XSEmu Launcher downloads the pinned release and checks it against its SHA-256 before anything runs.")),
+                                       : build ? (newer ? QStringLiteral("XSEmu Launcher fetches the newer source and builds it on this PC; the copy you have keeps working until that finishes.")
+                                                        : QStringLiteral("XSEmu Launcher downloads the pinned source and builds it on this PC."))
+                                               : (newer ? QStringLiteral("XSEmu Launcher downloads the newer release and checks it before it replaces the copy you have.")
+                                                        : QStringLiteral("XSEmu Launcher downloads the pinned release and checks it against its SHA-256 before anything runs.")),
                            Label::Style::Small, Theme::Role::Text2);
     lead->setWordWrap(true);
     d->body()->addWidget(lead);
@@ -194,8 +196,8 @@ void confirmInstall(QWidget* window, Services& s, const QString& runnerId, std::
     g->setHorizontalSpacing(16);
     g->setVerticalSpacing(8);
     QList<QPair<QString, QString>> rows{{QStringLiteral("Source"), QStringLiteral("github.com/%1").arg(spec->repo)},
-                                        {build ? (update ? QStringLiteral("New commit") : QStringLiteral("Pinned commit"))
-                                               : (update ? QStringLiteral("New release") : QStringLiteral("Pinned release")),
+                                        {build ? (newer ? QStringLiteral("New commit") : QStringLiteral("Pinned commit"))
+                                               : (newer ? QStringLiteral("New release") : QStringLiteral("Pinned release")),
                                          target},
                                         {QStringLiteral("Licence"), spec->custom ? QStringLiteral("See the source repository") : spec->licence}};
     if (build)

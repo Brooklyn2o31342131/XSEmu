@@ -177,6 +177,7 @@ private slots:
     void theRunnersPageOffersUpdatesAndChecksOnAClick();
     void theCheckButtonFollowsTheFirstInstall();
     void theConfirmationInstallsOnlyTheVersionItShowed();
+    void aReinstallShowsTheTargetItWillInstall();
 
 private:
     // A manager with no cached answers, pointed at the local API.
@@ -826,6 +827,58 @@ void TestRunnerUpdate::theConfirmationInstallsOnlyTheVersionItShowed()
     QVERIFY2(anyContains(shown(dialog), QStringLiteral("changed")), qPrintable(shown(dialog).join(QLatin1Char('|'))));
     QVERIFY(s.runners.busyId().isEmpty());
     QCOMPARE(s.runners.status(installId()).installedVersion, QStringLiteral("v0.2.0"));
+    QMetaObject::invokeMethod(dialog, "dismiss");
+}
+
+void TestRunnerUpdate::aReinstallShowsTheTargetItWillInstall()
+{
+    auto manager = freshManager();
+    const RunnerSpec* spec = Runners::find(installId());
+    installedRecord(*spec, QStringLiteral("v0.2.1"));
+    QVERIFY(QFile::remove(QDir(spec->installDir()).filePath(spec->executable))); // a left-over copy: record, no program
+    const QString route = QStringLiteral("/repos/stellarr-studio/kelvaroq/releases/latest");
+    m_github.routes.insert(route, {200, releaseBody(QStringLiteral("v0.2.2"),
+                                                    {releaseAsset(QStringLiteral("kelvaroq-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString(), sha256(m_engineNew))})});
+    QSignalSpy checked(&manager->updates(), &RunnerUpdate::finished);
+    QVERIFY(manager->checkForUpdates());
+    QVERIFY(checked.wait(15000));
+    const RunnerManager::Status broken = manager->status(installId());
+    QCOMPARE(broken.state, RunnerManager::State::Failed);
+    QCOMPARE(broken.updateVersion, QStringLiteral("v0.2.2")); // what the repair dialog says install() will take
+
+    Services s;
+    s.settings.setFirstLaunchDone(true);
+    MainWindow w(s);
+    w.resize(1280, 800);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    w.showPage(Page::Runners);
+    QApplication::processEvents();
+    QWidget* card = w.findChild<QWidget*>(QStringLiteral("runner-") + installId());
+    QVERIFY(card);
+    auto* reinstall = card->findChild<QAbstractButton*>(QStringLiteral("install-") + installId());
+    QVERIFY(reinstall && reinstall->isVisibleTo(card));
+    QCOMPARE(reinstall->text(), QStringLiteral("Reinstall"));
+    QTest::mouseClick(reinstall, Qt::LeftButton);
+    QApplication::processEvents();
+    Dialog* dialog = w.findChild<Dialog*>();
+    QVERIFY(dialog && dialog->isVisible());
+    const QStringList texts = shown(dialog);
+    QVERIFY2(anyContains(texts, QStringLiteral("v0.2.2")), qPrintable(texts.join(QLatin1Char('|'))));
+    QVERIFY2(anyContains(texts, QStringLiteral("New release")), qPrintable(texts.join(QLatin1Char('|'))));
+
+    // a check that finds a newer release before the click refuses rather than installing what was not shown
+    m_github.routes.insert(route, {200, releaseBody(QStringLiteral("v0.2.3"),
+                                                    {releaseAsset(QStringLiteral("kelvaroq-engine.exe"), QUrl::fromLocalFile(m_engineNew).toString(), QString(64, QLatin1Char('5')))})});
+    QSignalSpy rechecked(&s.runners.updates(), &RunnerUpdate::finished);
+    QVERIFY(s.runners.checkForUpdates());
+    QVERIFY(rechecked.wait(15000));
+    QCOMPARE(s.runners.status(installId()).updateVersion, QStringLiteral("v0.2.3"));
+    QTest::mouseClick(dialog->findChild<QAbstractButton*>(QStringLiteral("confirmInstall")), Qt::LeftButton);
+    QApplication::processEvents();
+    QVERIFY(dialog->isVisible());
+    QVERIFY2(anyContains(shown(dialog), QStringLiteral("changed")), qPrintable(shown(dialog).join(QLatin1Char('|'))));
+    QVERIFY(s.runners.busyId().isEmpty());
     QMetaObject::invokeMethod(dialog, "dismiss");
 }
 

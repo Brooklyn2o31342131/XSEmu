@@ -202,7 +202,7 @@ bool RunnerManager::relocate(const QString& id, const QString& folder, Relocatio
             return refuse(QStringLiteral("%1 is installed at %2, which this launcher can no longer install. Check for updates, or move it instead of rebuilding.").arg(spec->name, installed));
         m_rebuild = Rebuild{id, m_settings->runnerLocations().value(id), from, installed};
         setLocation(id, target);
-        if (!installVersion(id, installed, error)) {
+        if (!installVersion(id, installed, true, error)) {
             m_settings->setRunnerLocation(id, m_rebuild->previous);
             m_rebuild.reset();
             return false;
@@ -391,16 +391,20 @@ RunnerManager::Status RunnerManager::status(const QString& id) const
         s.error = readJson(RunnerInstall::failurePath(id)).value(QLatin1String("error")).toString();
     s.updateCheckedAt = m_updates->checkedAt();
     s.updateCheckFailed = m_updates->failed();
+    if (!rec.isEmpty()) {
+        // also for a copy whose program is missing: the dialog that repairs it shows what install()
+        // will take, and installConfirmed() can then compare against exactly that
+        const Target want = target(*spec, s.installedVersion);
+        s.updateVersion = want.version;
+        s.updateFromUpstream = want.upstream;
+        s.updateVerified = want.verified;
+    }
     if (!rec.isEmpty() && !QFileInfo::exists(s.executable)) {
         s.state = State::Failed;
         s.error = m_errors.value(id, QStringLiteral("Some files of %1 were left in %2. Install it again over them, or uninstall to delete them.")
                                          .arg(spec->name, QDir::toNativeSeparators(Paths::runnerDir(id))));
     } else if (!rec.isEmpty()) {
-        const Target want = target(*spec, s.installedVersion);
-        s.updateVersion = want.version;
-        s.updateFromUpstream = want.upstream;
-        s.updateVerified = want.verified;
-        s.state = want.version.isEmpty() ? State::Installed : State::UpdateAvailable;
+        s.state = s.updateVersion.isEmpty() ? State::Installed : State::UpdateAvailable;
     } else if (!s.error.isEmpty())
         s.state = State::Failed;
     else
@@ -529,15 +533,14 @@ QString RunnerManager::busyId() const
 
 bool RunnerManager::install(const QString& id, QString* error)
 {
-    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), error);
+    return installVersion(id, installRecord(id).value(QLatin1String("version")).toString(), false, error);
 }
 
 bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed, QString* error)
 {
     const Status now = status(id);
-    if (!confirmed.updateVersion.isEmpty()
-        && (now.updateVersion != confirmed.updateVersion || now.updateFromUpstream != confirmed.updateFromUpstream
-            || now.updateVerified != confirmed.updateVerified)) {
+    if (now.updateVersion != confirmed.updateVersion || now.updateFromUpstream != confirmed.updateFromUpstream
+        || now.updateVerified != confirmed.updateVerified) {
         if (error)
             *error = QStringLiteral("The update changed since this window opened. Close it and choose Update again to see what will be installed.");
         return false;
@@ -545,7 +548,7 @@ bool RunnerManager::installConfirmed(const QString& id, const Status& confirmed,
     return install(id, error);
 }
 
-bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, QString* error)
+bool RunnerManager::installVersion(const QString& id, const QString& installedVersion, bool keepInstalledVersion, QString* error)
 {
     auto refuse = [error](const QString& why) {
         if (error)
@@ -572,8 +575,9 @@ bool RunnerManager::installVersion(const QString& id, const QString& installedVe
     RunnerSpec chosen;
     if (want.upstream) {
         chosen = updateSpec(*spec);
-    } else if (installedVersion.isEmpty() || !specForVersion(*spec, installedVersion, &chosen)) {
-        // the pin: a fresh install, or a reinstall of a copy that is at the pin
+    } else if (keepInstalledVersion && !installedVersion.isEmpty() && specForVersion(*spec, installedVersion, &chosen)) {
+        // the copy a rebuild in another folder has to keep, even when it is newer than the pin
+    } else {
         chosen = *spec;
     }
     m_taskId = id;
