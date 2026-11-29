@@ -213,8 +213,13 @@ bool RunnerManager::relocate(const QString& id, const QString& folder, Relocatio
     if (how == Relocation::Rebuild && !rec.isEmpty()) {
         const QString installed = rec.value(QLatin1String("version")).toString();
         RunnerSpec same;
-        if (!installed.isEmpty() && !specForVersion(*spec, installed, &same))
-            return refuse(QStringLiteral("%1 is installed at %2, which this launcher can no longer install. Check for updates, or move it instead of rebuilding.").arg(spec->name, installed));
+        if (!installed.isEmpty() && !specForVersion(*spec, installed, &same)) {
+            // a custom runner is never checked for updates, so that advice would lead nowhere
+            return refuse(spec->custom
+                              ? QStringLiteral("%1 is installed at %2, which is not the commit you imported. Move it instead of rebuilding; a rebuild installs %3.")
+                                    .arg(spec->name, installed, spec->pinnedVersion().left(7))
+                              : QStringLiteral("%1 is installed at %2, which this launcher can no longer install. Check for updates, or move it instead of rebuilding.").arg(spec->name, installed));
+        }
         m_rebuild = Rebuild{id, m_settings->runnerLocations().value(id), from, installed};
         setLocation(id, target);
         if (!installVersion(id, installed, error)) {
@@ -438,13 +443,19 @@ RunnerManager::Status RunnerManager::status(const QString& id) const
 RunnerManager::Target RunnerManager::target(const RunnerSpec& spec, const QString& installed) const
 {
     Target want;
-    if (spec.isBuiltIn() || spec.custom || !spec.isPinned())
-        return want; // nothing on this PC to install: no update can be offered either, and a custom
-                     // runner only ever installs the commit it was imported at
+    if (spec.isBuiltIn() || !spec.isPinned())
+        return want; // nothing on this PC to install: no update can be offered either
     const QString pin = spec.pinnedVersion();
     if (installed.isEmpty()) {
         // a record without a version (an old or hand-edited install): the pin is the only version known
         want.version = pin;
+        return want;
+    }
+    if (spec.custom) {
+        // a runner the user added only ever installs the commit it was imported at: a copy that says
+        // anything else is offered that commit, never an upstream one
+        if (installed.compare(pin, Qt::CaseInsensitive) != 0)
+            want.version = pin;
         return want;
     }
     const RunnerUpdate::Entry entry = m_updates->entry(spec.id);

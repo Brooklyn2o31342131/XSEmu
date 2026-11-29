@@ -901,7 +901,7 @@ void TestRunnerUpdate::aCustomRunnerIsNeverOfferedAnUpstreamCommit()
     QVERIFY(custom);
     QCOMPARE(manager->spec(custom->id)->installDir(), custom->installDir());
     QVERIFY(custom->custom);
-    installedRecord(*custom, m_pin.left(7));
+    installedRecord(*custom, custom->pinnedVersion()); // a custom runner's record names its full commit
     QCOMPARE(manager->status(custom->id).state, RunnerManager::State::Installed);
 
     // a custom runner is the commit the user imported: the check never asks its repository
@@ -909,24 +909,39 @@ void TestRunnerUpdate::aCustomRunnerIsNeverOfferedAnUpstreamCommit()
     QVERIFY(!manager->checkForUpdates());
     QVERIFY2(m_github.asked.isEmpty(), qPrintable(m_github.asked.join(QLatin1Char('|'))));
 
-    // and even an answer cached by a launcher that did ask it is not offered as an update
+    // and an answer cached for it (by a launcher that did ask) offers the imported commit, never that answer
     RunnerUpdate::Entry newer;
     newer.kind = RunnerUpdate::Kind::Commit;
     newer.commit = m_tip;
     manager->updates().simulateForScreenshot({{custom->id, newer}}, QDateTime::currentDateTime());
     const RunnerManager::Status st = manager->status(custom->id);
-    QVERIFY(st.updateVersion.isEmpty());
+    QVERIFY(st.updateVersion.isEmpty()); // it has the imported commit already
     QVERIFY(!st.updateFromUpstream);
     QCOMPARE(st.state, RunnerManager::State::Installed);
 
-    // the copy a pre-fix launcher updated sits at a cached commit X: a repair rebuilds the imported
-    // commit, not X with its tree pin cleared, so it is never a version this launcher knows
-    installedRecord(*custom, m_tip.left(7));
+    // the copy a pre-fix launcher updated sits at a cached commit X: it is offered the imported commit,
+    // a repair rebuilds it from there, and a rebuild refuses with advice that does not point at an
+    // update check that skips custom runners
+    installedRecord(*custom, m_tip); // what a pre-fix launcher recorded: the upstream commit
     QVERIFY(QDir(custom->installDir()).removeRecursively()); // the program is gone: the card offers a repair
-    const RunnerManager::Status left = manager->status(custom->id);
+    RunnerManager second;
+    second.setSettings(&settings);
+    second.updates().simulateForScreenshot({{custom->id, newer}}, QDateTime::currentDateTime());
+    const RunnerManager::Status left = second.status(custom->id);
     QCOMPARE(left.state, RunnerManager::State::Failed);
     QVERIFY2(left.repairVersion.isEmpty(), qPrintable(left.repairVersion));
+#ifdef Q_OS_WIN
+    QCOMPARE(left.updateVersion, custom->pinnedVersion()); // the imported commit, not the cached one
+#else
+    // a custom runner is Windows-only, so it is not pinned on this PC and has nothing to install
     QVERIFY(left.updateVersion.isEmpty());
+#endif
+    QVERIFY(!left.updateFromUpstream);
+    QString error;
+    QVERIFY(!second.relocate(custom->id, m_dir.filePath(QStringLiteral("moved-custom")), RunnerManager::Relocation::Rebuild, &error));
+    QVERIFY2(error.contains(QStringLiteral("Move it instead of rebuilding")), qPrintable(error));
+    QVERIFY2(!error.contains(QStringLiteral("Check for updates")), qPrintable(error));
+    QVERIFY(second.busyId().isEmpty());
 }
 
 void TestRunnerUpdate::aRepairKeepsTheInstalledRelease()
