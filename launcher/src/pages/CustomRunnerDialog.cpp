@@ -85,7 +85,8 @@ private:
         m_status->setText(message);
     }
 
-    void request(const QString& suffix, std::function<void(const QJsonObject&)> done, std::function<void()> onError = {})
+    // onError, when given, replaces the failure text; it gets the HTTP status (0 for a network error)
+    void request(const QString& suffix, std::function<void(const QJsonObject&)> done, std::function<void(int)> onError = {})
     {
         QNetworkRequest request(QUrl(QStringLiteral("https://api.github.com/repos/") + m_repo + suffix));
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
@@ -105,11 +106,11 @@ private:
             receive();
             reply->deleteLater();
             if (reply->error() != QNetworkReply::NoError || bytes->size() > kGithubResponseLimit) {
+                const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                 if (onError) {
-                    onError();
+                    onError(code);
                     return;
                 }
-                const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                 failed(code == 404 ? QStringLiteral("GitHub couldn’t find a public repository at this URL.")
                                    : QStringLiteral("Couldn’t inspect the repository on GitHub. Check your connection or try again later."));
                 return;
@@ -169,8 +170,15 @@ private:
                                 pinned.insert(QStringLiteral("precache"), contract);
                             ready(pinned);
                         },
-                        // unreadable CLI source: install it without a pre-cache it may not implement
-                        [ready, source] { ready(source); });
+                        [this, ready, source](int code) {
+                            // no such file: the fork has no CLI to read, so no pre-cache. Any other
+                            // failure is transient (offline, rate limit) and must not be frozen into
+                            // the saved runner, which would drop its pre-cache for good.
+                            if (code == 404)
+                                ready(source);
+                            else
+                                failed(QStringLiteral("Couldn’t read this fork’s command line from GitHub. Check your connection, or try again when GitHub’s rate limit resets."));
+                        });
             });
         });
     }
