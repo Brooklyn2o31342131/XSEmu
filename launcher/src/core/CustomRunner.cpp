@@ -79,13 +79,24 @@ std::optional<RunnerSpec> victory(const QString& repo, const QJsonObject& source
     spec.artifacts = {{QStringLiteral("x86_64-pc-windows-msvc/release/victory.exe"), spec.executable}};
     spec.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--execute"), QStringLiteral("--console"), QStringLiteral("{console}")};
     spec.cacheDir = QStringLiteral("{runnerDir}/cache");
+    // the pipeline book is what a warm-up builds from: every run records the pipelines it draws with
     spec.environment = {{QStringLiteral("VICTORY_CONFIG"), QStringLiteral("{runnerDir}/data/victory.toml")},
                         {QStringLiteral("VICTORY_CACHE_DIR"), spec.cacheDir},
-                        {QStringLiteral("VICTORY_DATA_DIR"), QStringLiteral("{runnerDir}/data")}};
+                        {QStringLiteral("VICTORY_DATA_DIR"), QStringLiteral("{runnerDir}/data")},
+                        {QStringLiteral("VICTORY_PIPELINE_BOOK"), QStringLiteral("1")}};
     spec.configFile = spec.environment.first().second;
     spec.configPaths = {{QStringLiteral("game_dir"), QStringLiteral("{gameDir}"), false},
                         {QStringLiteral("cache_dir"), spec.cacheDir, true},
                         {QStringLiteral("data_dir"), QStringLiteral("{runnerDir}/data"), true}};
+    // a VIctory-lineage binary pre-caches with the same two steps the curated VIctory runners use
+    spec.precache = {{{QStringLiteral("shaders"), QStringLiteral("--jobs"), QStringLiteral("{jobs}"), QStringLiteral("{gameDir}")},
+                      QStringLiteral("victory-shaders"), false, RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Translating shaders")},
+                     {{QStringLiteral("warm"), QStringLiteral("--used"), QStringLiteral("--jobs"), QStringLiteral("{jobs}")},
+                      QStringLiteral("victory-warm"), false, RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Building pipelines"),
+                      {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin"), QStringLiteral("{cacheDir}/pipelines/early-pipelines.txt")},
+                      QStringLiteral("Play once with %1 to record pipelines; the next warm-up builds them.").arg(spec.name)}};
+    spec.precacheMethod = QStringLiteral("Shaders + warm --used");
+    spec.precacheNote = QStringLiteral("Translates every shader in the game, then builds the pipelines earlier runs used.");
     spec.clearEnvironment = {QStringLiteral("VICTORY_KEYS")};
     return spec;
 }

@@ -23,6 +23,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 
 #include <utility>
 
@@ -96,7 +97,16 @@ void TestCustomRunner::pinSurvivesRestartWithoutChangingRecommendations()
     QCOMPARE(spec->pinnedVersion(), spec->commit);
     QCOMPARE(spec->artifacts.first().second, QStringLiteral("victory.exe"));
     QCOMPARE(spec->fetches.size(), 1);
-    QVERIFY(!spec->supportsPrecache());
+    // a VIctory-lineage binary pre-caches: the same two steps the curated VIctory runners use
+    QVERIFY(spec->supportsPrecache());
+    QCOMPARE(spec->precache.size(), 2);
+    const auto tokens = spec->tokens(QStringLiteral("C:/game"), QStringLiteral("C:/game/game.exe"), QStringLiteral("title"), QStringLiteral("anaconda"), 0);
+    QCOMPARE(RunnerSpec::expand(spec->precache.first().args, tokens),
+             (QStringList{QStringLiteral("shaders"), QStringLiteral("--jobs"), QString::number(qMax(1, QThread::idealThreadCount())), QStringLiteral("C:/game")}));
+    QCOMPARE(RunnerSpec::expand(spec->precache.at(1).args, tokens),
+             (QStringList{QStringLiteral("warm"), QStringLiteral("--used"), QStringLiteral("--jobs"), QString::number(qMax(1, QThread::idealThreadCount()))}));
+    QCOMPARE(spec->precache.at(1).label, QStringLiteral("Building pipelines"));
+    QVERIFY(spec->environment.contains({QStringLiteral("VICTORY_PIPELINE_BOOK"), QStringLiteral("1")}));
     QVERIFY(!CustomRunner::victory(QStringLiteral("../victory"), source()));
     QVERIFY(!CustomRunner::victory(QStringLiteral("dexnom/victory"), {{QStringLiteral("commit"), QStringLiteral("main")}}));
     const QString ini = dir.filePath(QStringLiteral("settings.ini"));
