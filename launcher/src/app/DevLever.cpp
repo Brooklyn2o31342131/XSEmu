@@ -921,7 +921,12 @@ void DevLever::apply(const Options& o, Services& s, MainWindow& w)
                 return;
             for (QWidget* card : page->findChildren<QWidget*>()) {
                 if (card->objectName().startsWith(QLatin1String("runner-custom-")))
-                    QTimer::singleShot(0, scroll, [scroll, card] { scroll->ensureWidgetVisible(card, 0, 32); });
+                    QTimer::singleShot(0, scroll, [scroll, card] {
+                        scroll->ensureWidgetVisible(card, 0, 32);
+                        // a narrow window can scroll sideways to reach it; the grab shows the page from
+                        // its left edge, as a person sees it
+                        scroll->horizontalScrollBar()->setValue(0);
+                    });
             }
         });
     }

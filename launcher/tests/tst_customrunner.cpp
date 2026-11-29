@@ -150,6 +150,7 @@ private slots:
     void addingRunnerUpdatesAllSurfacesAndSurvivesRestart();
     void removingAnInstalledCustomRunnerKeepsItsFiles();
     void notFoundCustomRunnerOffersLocate();
+    void locateRefusesAnIncompleteCopy();
     void removeAsksOnlyForAnInstalledRunner();
     void removingRepairsTheDefaultAndGameChoices();
     void customRunnerCardOffersRemoveInEveryState();
@@ -528,6 +529,61 @@ void TestCustomRunner::notFoundCustomRunnerOffersLocate()
     QVERIFY(restarted.runners.spec(spec->id));
     QCOMPARE(restarted.runners.status(spec->id).state, RunnerManager::State::Installed);
     QCOMPARE(QDir::cleanPath(restarted.runners.location(spec->id)), QDir::cleanPath(QFileInfo(moved).absolutePath()));
+}
+
+void TestCustomRunner::locateRefusesAnIncompleteCopy()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    TempLauncherEnv env(dir);
+    Theme::instance().install(*qApp);
+    const QString repo = QStringLiteral("fixture/victory");
+    const auto spec = CustomRunner::victory(repo, customSource(true));
+    QVERIFY(spec);
+    seedCustomSettings(repo, customSource(true));
+    Services s;
+    QCOMPARE(s.runners.status(spec->id).state, RunnerManager::State::Missing);
+    QString error;
+    // a half-copied folder: the record is there, the program is not. Pointing the entry at it would
+    // show a broken install and take Locate away, so it is refused and the entry stays missing
+    const QString holder = dir.filePath(QStringLiteral("half"));
+    const QString moved = QDir(holder).filePath(spec->id);
+    QVERIFY(QDir().mkpath(QDir(moved).filePath(QStringLiteral("bin"))));
+    {
+        QFile record(QDir(moved).filePath(QStringLiteral("runner.json")));
+        QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        record.write(QJsonDocument(QJsonObject{{QStringLiteral("id"), spec->id},
+                                              {QStringLiteral("version"), spec->commit},
+                                              {QStringLiteral("executable"), spec->executable}})
+                         .toJson());
+    }
+    QVERIFY(!s.runners.locate(spec->id, holder, &error));
+    QVERIFY2(error.contains(QStringLiteral("incomplete")), qPrintable(error));
+    QCOMPARE(s.runners.status(spec->id).state, RunnerManager::State::Missing);
+    QVERIFY(s.settings.runnerLocations().value(spec->id).isEmpty());
+    // a record that does not name a program is no install either
+    {
+        QFile record(QDir(moved).filePath(QStringLiteral("runner.json")));
+        QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        record.write("{}");
+    }
+    QVERIFY(!s.runners.locate(spec->id, holder, &error));
+    QVERIFY2(error.contains(QStringLiteral("does not name its program")), qPrintable(error));
+    // the whole copy is accepted, and the runner is installed there
+    {
+        QFile program(QDir(moved).filePath(QStringLiteral("bin/victory.exe")));
+        QVERIFY(program.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(program.write("MZ") == 2);
+        QFile record(QDir(moved).filePath(QStringLiteral("runner.json")));
+        QVERIFY(record.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        record.write(QJsonDocument(QJsonObject{{QStringLiteral("id"), spec->id},
+                                              {QStringLiteral("version"), spec->commit},
+                                              {QStringLiteral("executable"), spec->executable}})
+                         .toJson());
+    }
+    QVERIFY2(s.runners.locate(spec->id, holder, &error), qPrintable(error));
+    QCOMPARE(s.runners.status(spec->id).state, RunnerManager::State::Installed);
+    QCOMPARE(QDir::cleanPath(s.runners.location(spec->id)), QDir::cleanPath(holder));
 }
 
 void TestCustomRunner::removeAsksOnlyForAnInstalledRunner()

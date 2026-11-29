@@ -111,7 +111,7 @@ public:
     RunnerCard(Services& s, const RunnerSpec& spec)
         : Card(Card::Kind::Surface, Metrics::RadiusXl)
         , m_s(s)
-        , m_spec(spec)
+        , m_spec(spec) // a copy: the manager can erase the catalogue entry while this card is still alive
     {
         setObjectName(QStringLiteral("runner-") + spec.id);
         auto* v = new QVBoxLayout(this);
@@ -413,7 +413,7 @@ private:
     }
 
     Services& m_s;
-    const RunnerSpec& m_spec;
+    RunnerSpec m_spec;
     Badge* m_recommended;
     Badge* m_precache;
     Badge* m_status;

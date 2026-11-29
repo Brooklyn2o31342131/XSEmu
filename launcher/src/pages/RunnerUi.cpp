@@ -399,12 +399,14 @@ void confirmRemoveCustomRunner(QWidget* window, Services& s, const QString& runn
     const RunnerSpec* spec = s.runners.spec(runnerId);
     if (!spec || !spec->custom)
         return;
+    // the dialog outlives this call, and the runner may be erased by the time its button is clicked
+    const QString id = runnerId;
     using S = RunnerManager::State;
-    const S state = s.runners.status(runnerId).state;
+    const S state = s.runners.status(id).state;
     if (state != S::Installed && state != S::UpdateAvailable) {
         // its files are gone or never arrived: there is nothing to lose by forgetting it, so no question
         QString error;
-        removeCustomRunner(s, runnerId, &error);
+        removeCustomRunner(s, id, &error);
         return;
     }
     auto* d = new Dialog(window, 540);
@@ -430,17 +432,17 @@ void confirmRemoveCustomRunner(QWidget* window, Services& s, const QString& runn
         g->addWidget(v, row, 1, Qt::AlignRight);
     };
     addRow(0, QStringLiteral("Source"), QStringLiteral("github.com/%1").arg(spec->repo));
-    addRow(1, QStringLiteral("Installed"), s.runners.status(runnerId).installedVersion.left(7));
+    addRow(1, QStringLiteral("Installed"), s.runners.status(id).installedVersion.left(7));
     d->body()->addWidget(table);
     auto* cancel = new Button(QStringLiteral("Cancel"), Button::Variant::Secondary, Button::Size::Small);
     QObject::connect(cancel, &Button::clicked, d, &Dialog::dismiss);
     d->addButton(cancel);
     auto* go = new Button(QStringLiteral("Remove"), Button::Variant::Danger, Button::Size::Small, QStringLiteral("trash"));
     go->setObjectName(QStringLiteral("confirmRemoveCustomRunner"));
-    QObject::connect(go, &Button::clicked, d, [d, &s, runnerId] {
+    QObject::connect(go, &Button::clicked, d, [d, &s, id] {
         d->dismiss();
         QString error;
-        removeCustomRunner(s, runnerId, &error);
+        removeCustomRunner(s, id, &error);
     });
     d->addButton(go);
     d->open();
@@ -451,13 +453,14 @@ void locateCustomRunner(QWidget* window, Services& s, const QString& runnerId)
     const RunnerSpec* spec = s.runners.spec(runnerId);
     if (!spec || !spec->custom)
         return;
+    const QString id = runnerId;
     const QString start = QFileInfo(spec->dataDir()).absolutePath();
     const QString folder = QFileDialog::getExistingDirectory(window, QStringLiteral("Find %1's folder").arg(spec->name),
                                                              QFileInfo::exists(start) ? start : QDir::homePath());
     if (folder.isEmpty())
         return;
     // a refusal reaches the card as a note, through RunnerManager::relocated
-    s.runners.locate(runnerId, folder);
+    s.runners.locate(id, folder);
 }
 
 }

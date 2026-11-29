@@ -85,7 +85,7 @@ public:
     // named it (which becomes fallbackRunner) and the games that chose it. Its files stay on disk: the
     // user may have moved the folder somewhere. Refused for a built-in or curated runner and while
     // busyReason() says why. customRunnerRemoved() follows.
-    bool removeCustomRunner(const QString& id, const QString& fallbackRunner, QString* error = nullptr);
+    bool removeCustomRunner(QString id, const QString& fallbackRunner, QString* error = nullptr);
     // Point a user-added runner whose folder is gone at where the user moved it: folder is either its
     // own folder (it holds runner.json) or the folder that now holds it. Returns false with *error
     // when there is no install there; the entry then stays as it was.

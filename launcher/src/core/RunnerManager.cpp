@@ -549,8 +549,10 @@ bool RunnerManager::uninstall(const QString& id, QString* error)
     return true;
 }
 
-bool RunnerManager::removeCustomRunner(const QString& id, const QString& fallbackRunner, QString* error)
+bool RunnerManager::removeCustomRunner(QString id, const QString& fallbackRunner, QString* error)
 {
+    // id is owned, not a caller's reference: every card and every signal carries `spec->id`, which the
+    // erase below frees
     auto refuse = [this, id, error](const QString& why) {
         if (error)
             *error = why;
@@ -619,7 +621,20 @@ bool RunnerManager::locate(const QString& id, const QString& folder, QString* er
     if (QFileInfo(dir).fileName().compare(id, kPathCase) != 0)
         return refuse(QStringLiteral("%1 holds %2's files but is not named %3. Rename it to %3, then locate it again.")
                           .arg(QDir::toNativeSeparators(dir), spec->name, id));
+    const QJsonObject recordJson = readJson(QDir(dir).filePath(QStringLiteral("runner.json")));
+    const QString executable = recordJson.value(QStringLiteral("executable")).toString();
+    if (executable.isEmpty())
+        return refuse(QStringLiteral("%1's install record in %2 does not name its program. Pick the folder that holds the whole install.")
+                          .arg(spec->name, QDir::toNativeSeparators(dir)));
+    // point the entry there, then let status() say whether the copy is whole; a moved folder that lost
+    // files is no better than the missing one, and leaving it would take Locate away
+    const QString previous = m_settings->runnerLocations().value(id);
     setLocation(id, QFileInfo(dir).absolutePath());
+    if (!QFileInfo(status(id).executable).isFile()) {
+        setLocation(id, previous);
+        return refuse(QStringLiteral("%1's copy in %2 is incomplete: %3 is missing. Pick the folder that holds the whole install.")
+                          .arg(spec->name, QDir::toNativeSeparators(dir), executable));
+    }
     m_installedCustom.insert(id);
     m_settings->markCustomRunnerInstalled(spec->repo);
     m_sizes.remove(id);
