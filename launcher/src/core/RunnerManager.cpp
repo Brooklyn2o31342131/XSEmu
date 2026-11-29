@@ -504,6 +504,10 @@ bool RunnerManager::isKnownVersion(const RunnerSpec& spec, const QString& versio
         return false;
     if (spec.pinnedVersion().compare(version, Qt::CaseInsensitive) == 0)
         return true;
+    // A custom runner only ever installs the commit it was imported at: an answer an earlier launcher
+    // cached for it must not make a repair or a rebuild pick that commit with the tree pin cleared.
+    if (spec.custom)
+        return false;
     const RunnerUpdate::Entry entry = m_updates->entry(spec.id);
     if (spec.install == RunnerSpec::Install::BuildFromSource)
         return entry.kind == RunnerUpdate::Kind::Commit && !entry.commit.isEmpty()

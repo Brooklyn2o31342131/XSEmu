@@ -918,6 +918,15 @@ void TestRunnerUpdate::aCustomRunnerIsNeverOfferedAnUpstreamCommit()
     QVERIFY(st.updateVersion.isEmpty());
     QVERIFY(!st.updateFromUpstream);
     QCOMPARE(st.state, RunnerManager::State::Installed);
+
+    // the copy a pre-fix launcher updated sits at a cached commit X: a repair rebuilds the imported
+    // commit, not X with its tree pin cleared, so it is never a version this launcher knows
+    installedRecord(*custom, m_tip.left(7));
+    QVERIFY(QDir(custom->installDir()).removeRecursively()); // the program is gone: the card offers a repair
+    const RunnerManager::Status left = manager->status(custom->id);
+    QCOMPARE(left.state, RunnerManager::State::Failed);
+    QVERIFY2(left.repairVersion.isEmpty(), qPrintable(left.repairVersion));
+    QVERIFY(left.updateVersion.isEmpty());
 }
 
 void TestRunnerUpdate::aRepairKeepsTheInstalledRelease()
