@@ -30,6 +30,9 @@ GameHero::GameHero(QSize cover, QWidget* parent)
     auto* text = new QVBoxLayout;
     text->setSpacing(6);
     text->addStretch(1);
+    // a long display name wraps instead of imposing its whole width on the row: the hero sits in a
+    // page whose horizontal scrollbar is off, and its actions must stay inside the window
+    m_name->setWordWrap(true);
     text->addWidget(m_name);
     m_line->setWordWrap(true);
     text->addWidget(m_line);

@@ -18,6 +18,7 @@
 #include "shell/MainWindow.h"
 #include "theme/Theme.h"
 #include "widgets/Badge.h"
+#include "widgets/GameHero.h"
 #include "widgets/Button.h"
 #include "widgets/SegmentedControl.h"
 #include "widgets/Text.h"
@@ -30,6 +31,8 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPixmap>
+#include <QVBoxLayout>
 #include <QLabel>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -54,6 +57,7 @@ private slots:
     void actionBarFitsTheSmallestWindow();
     void qualityPresetsShowAndApply();
     void shippedDesignSurfaces();
+    void longHeroNameKeepsItsActionsInside();
     void qualityPresetsOffWithoutCore();
     void runnerChoicesArePerGame();
 
@@ -691,6 +695,28 @@ void TestInGame::runnerChoicesArePerGame()
     m_s->settings.setGameOverride(id, QStringLiteral("runner"), QStringLiteral("kelvaroq"));
     QTRY_VERIFY_WITH_TIMEOUT(!page->findChild<SegmentedControl*>(QStringLiteral("runnerSetting-fps")), 5000);
     QVERIFY2(!m_s->settings.gameOverrides(id).contains(QStringLiteral("fps")), "another runner's choice is left as it was");
+}
+
+// A long display name must not impose its whole width on the Library hero: its actions sit in the
+// same row, and the page's horizontal scrollbar is off.
+void TestInGame::longHeroNameKeepsItsActionsInside()
+{
+    QWidget host;
+    auto* column = new QVBoxLayout(&host);
+    column->setContentsMargins(0, 0, 0, 0);
+    auto* hero = new GameHero(QSize(56, 70), &host);
+    column->addWidget(hero);
+    auto* play = new Button(QStringLiteral("Play"), Button::Variant::Primary, Button::Size::Small);
+    hero->addAction(play);
+    hero->setGame(QStringLiteral("The Long Quiet Between Lighthouses And The Coastline Drive At Night With A Very Long Name"),
+                  QPixmap(56, 70), {});
+    host.resize(520, 220);
+    host.show();
+    QApplication::processEvents();
+    QVERIFY(play->isVisible());
+    QVERIFY2(play->mapTo(&host, QPoint(play->width(), 0)).x() <= host.width(), "the action stays inside the row");
+    // the page can be 520 wide: the hero must not force the scroll content wider than that
+    QVERIFY2(hero->minimumSizeHint().width() <= 520, qPrintable(QString::number(hero->minimumSizeHint().width())));
 }
 
 int main(int argc, char** argv)
