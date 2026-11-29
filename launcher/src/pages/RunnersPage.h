@@ -46,4 +46,5 @@ private:
     QWidget* m_toolLinks = nullptr;
     FlowLayout* m_toolLinkRow = nullptr;
     QList<QWidget*> m_toolLinkButtons;
+    QStringList m_toolLinkActions; // what the row shows, so a progress tick does not rebuild it
 };

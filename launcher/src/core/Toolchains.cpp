@@ -9,6 +9,7 @@
 #include <QProcess>
 #include <QPointer>
 #include <QProcessEnvironment>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QThreadPool>
 
@@ -312,12 +313,26 @@ ProbeMachine localProbeMachine()
         return runWithBuildEnv(vswhere, args);
     };
     m.windowsSdks = [] {
+        // An SDK can live on another drive, and MSBuild finds it through the registry rather than a
+        // default path, so the launcher asks the same place: KitsRoot10, in both registry views,
+        // then the usual Program Files default. A version counts only with um\Windows.h, which is
+        // what a link needs.
+        QStringList roots;
+        for (const QString& key : {QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots"),
+                                   QStringLiteral("HKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows Kits\\Installed Roots")}) {
+            const QString root = QSettings(key, QSettings::NativeFormat).value(QStringLiteral("KitsRoot10")).toString();
+            if (!root.isEmpty() && !roots.contains(root))
+                roots << root;
+        }
         const QString programsX86 = qEnvironmentVariable("ProgramFiles(x86)", QStringLiteral("C:/Program Files (x86)"));
-        const QDir include(QDir(programsX86).filePath(QStringLiteral("Windows Kits/10/Include")));
+        roots << QDir(programsX86).filePath(QStringLiteral("Windows Kits/10"));
         QStringList versions;
-        for (const QString& v : include.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            if (QFileInfo::exists(include.filePath(v + QStringLiteral("/um/Windows.h"))))
-                versions << v;
+        for (const QString& root : std::as_const(roots)) {
+            const QDir include(QDir(root).filePath(QStringLiteral("Include")));
+            for (const QString& v : include.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                if (!versions.contains(v) && QFileInfo::exists(include.filePath(v + QStringLiteral("/um/Windows.h"))))
+                    versions << v;
+            }
         }
         return versions;
     };

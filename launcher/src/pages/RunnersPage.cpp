@@ -717,22 +717,26 @@ void RunnersPage::refreshToolchains()
     const ToolchainNotice notice = noticeFor(report, runners);
     m_toolNote->setText(notice.text);
     m_toolRow->setVisible(!notice.text.isEmpty());
-    // the pages that fix what is missing, one link each
-    for (QWidget* w : std::as_const(m_toolLinkButtons)) {
-        m_toolLinkRow->removeWidget(w);
-        w->deleteLater();
-    }
-    m_toolLinkButtons.clear();
-    for (const QString& action : notice.actions) {
-        const QString label = action.section(QLatin1Char('|'), 0, 0);
-        const QString url = action.section(QLatin1Char('|'), 1);
-        if (url.isEmpty())
-            continue;
-        auto* link = new Button(QStringLiteral("Get %1").arg(label), Button::Variant::Link, Button::Size::Tiny, QStringLiteral("external"));
-        link->setObjectName(QStringLiteral("toolchainLink-") + label);
-        connect(link, &Button::clicked, this, [url] { QDesktopServices::openUrl(QUrl(url)); });
-        m_toolLinkRow->addWidget(link);
-        m_toolLinkButtons << link;
+    // the pages that fix what is missing, one link each; rebuilt only when that list changes, since
+    // an install's progress runs this on every chunk and a button replaced mid-press loses its click
+    if (notice.actions != m_toolLinkActions) {
+        m_toolLinkActions = notice.actions;
+        for (QWidget* w : std::as_const(m_toolLinkButtons)) {
+            m_toolLinkRow->removeWidget(w);
+            w->deleteLater();
+        }
+        m_toolLinkButtons.clear();
+        for (const QString& action : notice.actions) {
+            const QString label = action.section(QLatin1Char('|'), 0, 0);
+            const QString url = action.section(QLatin1Char('|'), 1);
+            if (url.isEmpty())
+                continue;
+            auto* link = new Button(QStringLiteral("Get %1").arg(label), Button::Variant::Link, Button::Size::Tiny, QStringLiteral("external"));
+            link->setObjectName(QStringLiteral("toolchainLink-") + label);
+            connect(link, &Button::clicked, this, [url] { QDesktopServices::openUrl(QUrl(url)); });
+            m_toolLinkRow->addWidget(link);
+            m_toolLinkButtons << link;
+        }
     }
     m_toolLinks->setVisible(!m_toolLinkButtons.isEmpty());
     // each blocked card says which tool it waits for, and its Install stays disabled until it lands
