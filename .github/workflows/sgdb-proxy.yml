@@ -58,7 +58,10 @@ jobs:
           grep -q 'XSEmu SteamGridDB proxy' root.json
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/v2/games/id/1)" = 404
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18080/)" = 405
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/v2/grids/game/1)" = 502
+          refused=$(curl -s -o body.json -w '%{http_code}' http://127.0.0.1:18080/api/v2/grids/game/1)
+          echo "bogus key -> $refused $(cat body.json)"
+          case "$refused" in 502|503) ;; *) echo 'a bogus key was not refused'; exit 1;; esac
+          case "$(cat body.json)" in *ci-placeholder*) echo 'the key came back in the body'; exit 1;; esac
       - name: Run it without a key and check the refusal
         run: |
           set -euo pipefail

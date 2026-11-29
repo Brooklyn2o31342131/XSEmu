@@ -10,6 +10,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <utility>
+
 namespace {
 
 // A stand-in for the proxy: answers each GET path from a table and records what it was asked.

@@ -751,12 +751,14 @@ void CoverArtService::fetchKind(size_t index)
         return;
     }
     const CoverCache::Kind kind = CoverCache::kKinds[index];
-    if (m_job.missingOnly && !m_cache.entry(m_job.game.titleId()).file(kind).isEmpty()) {
+    if (m_job.missingOnly) {
         const CoverCache::Entry old = m_cache.entry(m_job.game.titleId());
-        m_found.file(kind) = old.file(kind);
-        m_found.authors[size_t(kind)] = old.authors[size_t(kind)];
-        fetchKind(index + 1);
-        return;
+        if (!old.file(kind).isEmpty()) {
+            m_found.file(kind) = old.file(kind);
+            m_found.authors[size_t(kind)] = old.authors[size_t(kind)];
+            fetchKind(index + 1);
+            return;
+        }
     }
     const QUrl url = artUrl(base(), kind, m_found.gameId);
     if (cachedAnswer(url, [this, index, url](int status, const QByteArray& body) { onArt(index, url, status, body, QString()); }))
