@@ -3,6 +3,7 @@
 #include "RunnerUi.h"
 #include "app/Services.h"
 #include "core/HardwareInfo.h"
+#include "core/LaunchConfig.h"
 #include "widgets/Badge.h"
 #include "widgets/Button.h"
 #include "widgets/Card.h"
@@ -30,20 +31,24 @@ QString pickerLine(Services& s, const RunnerSpec& spec)
     using S = RunnerManager::State;
     const RunnerManager::Status st = s.runners.status(spec.id);
     const QString shows = spec.isBuiltIn() ? QStringLiteral("embeds the game in this window") : QStringLiteral("opens its own window");
+    QString line;
     switch (st.state) {
-    case S::BuiltIn: return QStringLiteral("Built in \u00B7 %1").arg(shows);
-    case S::Installed: return QStringLiteral("Installed \u00B7 %1 \u00B7 its own shader cache").arg(shows);
-    case S::UpdateAvailable: return QStringLiteral("Installed, update available \u00B7 %1").arg(shows);
-    case S::Installing: return QStringLiteral("Installing now \u00B7 %1").arg(shows);
-    case S::Uninstalling: return QStringLiteral("Uninstalling now");
-    case S::Moving: return QStringLiteral("Moving to a new folder \u00B7 %1").arg(shows);
+    case S::BuiltIn: line = QStringLiteral("Built in \u00B7 %1").arg(shows); break;
+    case S::Installed: line = QStringLiteral("Installed \u00B7 %1 \u00B7 its own shader cache").arg(shows); break;
+    case S::UpdateAvailable: line = QStringLiteral("Installed, update available \u00B7 %1").arg(shows); break;
+    case S::Installing: line = QStringLiteral("Installing now \u00B7 %1").arg(shows); break;
+    case S::Uninstalling: line = QStringLiteral("Uninstalling now"); break;
+    case S::Moving: line = QStringLiteral("Moving to a new folder \u00B7 %1").arg(shows); break;
     case S::NotInstalled:
-        return spec.install == RunnerSpec::Install::BuildFromSource ? QStringLiteral("Not installed \u00B7 builds from source on this PC")
+        line = spec.install == RunnerSpec::Install::BuildFromSource ? QStringLiteral("Not installed \u00B7 builds from source on this PC")
                                                                     : QStringLiteral("Not installed \u00B7 downloads the pinned release");
-    case S::Failed: return QStringLiteral("The last install failed");
-    case S::Unavailable: return spec.windowsOnly ? QStringLiteral("Runs on Windows only") : QStringLiteral("Not available on this PC");
+        break;
+    case S::Failed: line = QStringLiteral("The last install failed"); break;
+    case S::Unavailable: line = spec.windowsOnly ? QStringLiteral("Runs on Windows only") : QStringLiteral("Not available on this PC"); break;
     }
-    return {};
+    if (spec.pinsConsole())
+        line += QStringLiteral(" \u00B7 %1 only").arg(LaunchConfig::consoleLabel(spec.consoleOnly));
+    return line;
 }
 
 QWidget* runnerIcon(const RunnerSpec& spec, int size)

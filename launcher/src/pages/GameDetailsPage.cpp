@@ -952,6 +952,10 @@ void GameDetailsPage::refreshOverrides()
                 note = new Label({}, Label::Style::Caption, Theme::Role::Text3);
                 note->setWordWrap(true);
                 m_presetNote = note;
+            } else if (spec.key == QLatin1String("device_type")) {
+                note = new Label({}, Label::Style::Caption, Theme::Role::Text3);
+                note->setWordWrap(true);
+                m_consoleNote = note;
             }
             const QString tip = spec.launcherSide ? QString() : QStringLiteral("%1 in xcl.toml").arg(spec.key);
             m_overrides->addRow(spec.label, seg, note, {}, Qt::AlignLeft)->setToolTip(tip);
@@ -990,6 +994,19 @@ void GameDetailsPage::refreshOverrides()
         if (seg->items() != labels)
             seg->setItems(labels);
         seg->setCurrentIndex(current);
+        if (spec.key == QLatin1String("device_type")) {
+            const RunnerSpec& runner = m_s.emulator.runnerFor(m_game);
+            const bool pinned = runner.pinsConsole();
+            const int pinnedIndex = pinned ? spec.values.indexOf(QVariant(runner.consoleOnly)) : -1;
+            for (int v = 0; v < spec.values.size(); ++v)
+                seg->setItemEnabled(v, !pinned || v == pinnedIndex);
+            if (pinned && pinnedIndex > 0)
+                seg->setCurrentIndex(pinnedIndex);
+            m_consoleNote->setText(pinned ? QStringLiteral("%1 supports %2 only, so this game always starts as %2.")
+                                                .arg(runner.name, LaunchConfig::consoleLabel(runner.consoleOnly))
+                                          : QString());
+            m_consoleNote->setVisible(pinned);
+        }
     }
 
     if (m_presetNote) {
