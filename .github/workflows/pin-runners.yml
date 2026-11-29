@@ -233,10 +233,13 @@ jobs:
           if ! url=$(gh pr create --base main --head "$branch" \
                  --title "Check: Actions can open a pull request" \
                  --body "Throwaway pull request opened by run $GITHUB_RUN_ID to check that this repository lets GitHub Actions create pull requests. Closed unmerged on purpose; nothing here goes into main."); then
-            # nothing came of it, so leave nothing behind
-            git push origin --delete "$branch" || true
             echo "**Actions still cannot open a pull request.** The repository setting is the one under Settings -> Actions -> General." >> "$GITHUB_STEP_SUMMARY"
-            echo "Deleted \`$branch\`; no pull request was opened." >> "$GITHUB_STEP_SUMMARY"
+            # nothing came of it, so leave nothing behind — and say so only when it really went
+            if git push origin --delete "$branch"; then
+              echo "Deleted \`$branch\`; no pull request was opened." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "**Could not delete \`$branch\`**: it is still on the remote." >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 1
           fi
           echo "**Actions opened $url.**" >> "$GITHUB_STEP_SUMMARY"
