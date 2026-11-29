@@ -2,6 +2,10 @@
 
 #include "Paths.h"
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -23,6 +27,17 @@ QString RunnerSpec::pinnedVersion() const
 QString RunnerSpec::precacheUnsupportedReason() const
 {
     return QStringLiteral("%1 has no shader pre-cache; it builds what it needs while the game runs.").arg(name);
+}
+
+QString RunnerSpec::runtimeProblem() const
+{
+    if (runtimeFile.isEmpty() || !Runners::onWindows10())
+        return {};
+    const QString path = QDir(installDir()).filePath(runtimeFile);
+    if (QFileInfo::exists(path))
+        return {};
+    return QStringLiteral("%1 cannot start on Windows 10 without %2 beside it, and that file is not there. %3")
+        .arg(name, QDir::toNativeSeparators(path), runtimeHint);
 }
 
 bool RunnerSpec::isPinned() const
@@ -556,9 +571,16 @@ QList<RunnerSpec> build()
     m.summary = QStringLiteral("Leonida continued: the open world at 16-18 frames a second on its author's RTX 4060 Ti.");
     m.licence = QStringLiteral("GPL-3.0");
     m.note = QStringLiteral("Plays your own dump of the Xbox Series package (1.0.2.1); it never bundles, downloads or points at game files, and nothing goes online. "
-                            "The first setup is a long build, and its first start translates every shader in the game before the title runs.");
+                            "The first setup is a long build, and its first start translates every shader in the game before the title runs. "
+                            "On Windows 10, copy the Direct3D 12 runtime from its own d3d12\\Get-D3D12.cmd into a D3D12 folder beside leonida.exe first: Windows 10's "
+                            "own Direct3D 12 refuses the game's shader model 6.6 pipelines, and this launcher does not fetch it.");
     m.windowsOnly = true;
     m.install = RunnerSpec::Install::BuildFromSource;
+    // Windows 10's own Direct3D 12 stops at shader model 6.5 and refuses its translated pipelines; its
+    // own Get-D3D12.cmd fetches Microsoft's Agility runtime into this folder (-To takes the folder)
+    m.runtimeFile = QStringLiteral("D3D12/D3D12Core.dll");
+    m.runtimeHint = QStringLiteral("Run its own d3d12\\Get-D3D12.cmd -To the D3D12 folder named above once (it fetches Microsoft's runtime, about 22 MB), "
+                                   "or copy that folder from a PC that already has it.");
     m.commit = QStringLiteral("b589e0fe0b627cb39402c30d60a7b17da66e8023");
     m.tree = QStringLiteral("f64cf5171ad3c9d6e51bda77796e2b21f31318ff");
     m.toolchains = {QStringLiteral("git"), QStringLiteral("msvc"), QStringLiteral("rust")};
@@ -581,9 +603,11 @@ QList<RunnerSpec> build()
     m.configPaths = {{QStringLiteral("game_dir"), QStringLiteral("{gameDir}"), false},
                      {QStringLiteral("cache_dir"), QStringLiteral("{runnerDir}/cache"), true},
                      {QStringLiteral("data_dir"), QStringLiteral("{runnerDir}/data"), true}};
-    m.precache = {{{QStringLiteral("shaders"), QStringLiteral("--jobs"), QStringLiteral("{jobs}"), QStringLiteral("{gameDir}/shaders.rpf")}, QStringLiteral("victory-shaders"), false,
-                   RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Translating shaders"), {QStringLiteral("{gameDir}/shaders.rpf")},
-                   QStringLiteral("Its own scripts translate the shaders of shaders.rpf before a start; that file is not in this dump, so Mandy translates them while it plays.")},
+    // its script translates shaders.rpf when that file is beside the executable and the game's folder
+    // otherwise; the folder always works, and a step that needed the archive would stop the warm-up
+    // and with it the pipelines after it
+    m.precache = {{{QStringLiteral("shaders"), QStringLiteral("--jobs"), QStringLiteral("{jobs}"), QStringLiteral("{gameDir}")}, QStringLiteral("victory-shaders"), false,
+                   RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Translating shaders")},
                   {{QStringLiteral("warm"), QStringLiteral("--used"), QStringLiteral("--jobs"), QStringLiteral("{jobs}")}, QStringLiteral("victory-warm"), false,
                    RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Building pipelines"),
                    {QStringLiteral("{cacheDir}/pipelines/known-pipelines.bin")},
@@ -694,13 +718,19 @@ QList<RunnerSpec> build()
     // its own README asks for 16 GB of RAM; a 16 GB PC reports about 15 to 16 GB of usable memory,
     // so the bar is 14 GiB rather than a number only a 32 GB PC would meet
     lite.recommendMinRamBytes = 14ULL * 1024 * 1024 * 1024;
-    lite.recommendWhy = QStringLiteral("VIctory-LITE is tuned for a 4 GB VRAM, 16 GB RAM PC");
-    lite.summary = QStringLiteral("VIctory for 4 GB VRAM and 16 GB RAM PCs: 1080p menus over a half-scale world.");
+    lite.recommendNeedsMeshShaders = true;
+    lite.recommendWhy = QStringLiteral("VIctory-LITE is tuned for a 4 GB VRAM, 16 GB RAM PC and needs hardware mesh shaders (GTX 16xx or later, RX 6000 or later, or Arc)");
+    lite.summary = QStringLiteral("VIctory for 4 GB VRAM and 16 GB RAM PCs (GTX 16xx or later, RX 6000 or later, Arc): 1080p menus over a half-scale world.");
     lite.licence = QStringLiteral("GPL-3.0");
     lite.note = QStringLiteral("Plays your own dump; it never bundles, downloads or points at game files. The first setup is a long build, and its first start translates the game's shaders "
-                               "(minutes with a black screen) unless you warm up first. Needs a GPU with hardware mesh shaders and shader model 6.6 (GTX 16xx, RTX 20xx and later, RX 6000 and later, or Arc).");
+                               "(minutes with a black screen) unless you warm up first. Needs a GPU with hardware mesh shaders and shader model 6.6 (GTX 16xx, RTX 20xx and later, RX 6000 and later, or Arc). "
+                               "Always runs the game as a Series S, as its own 4 GB launcher does. On Windows 10, put Microsoft's D3D12Core.dll (Agility SDK 1.620.2) in a D3D12 folder beside victory.exe first, "
+                               "as its README's troubleshooting table says; this launcher does not place it.");
     lite.windowsOnly = true;
     lite.install = RunnerSpec::Install::BuildFromSource;
+    lite.runtimeFile = QStringLiteral("D3D12/D3D12Core.dll");
+    lite.runtimeHint = QStringLiteral("Put Microsoft's D3D12Core.dll (Agility SDK 1.620.2, from nuget.org) in the D3D12 folder named above, "
+                                      "as its README's troubleshooting table says.");
     lite.commit = QStringLiteral("f702b8022a9f525787af5f804e97ec0b4cb2e5dd");
     lite.tree = QStringLiteral("9c5fa4aa2f5c9ef3510ef1fbe5cdc77918176d99");
     lite.toolchains = {QStringLiteral("git"), QStringLiteral("msvc"), QStringLiteral("rust")};
@@ -710,6 +740,8 @@ QList<RunnerSpec> build()
     lite.executable = QStringLiteral("victory.exe");
     lite.buildNote = QStringLiteral("VIctory-LITE is built from source on this PC: the first setup compiles it (a long build) and needs Git, Rust and the Visual Studio C++ build tools "
                                     "(installed if missing). Build and first-start times have not been measured yet.");
+    // its own 4 GB launcher always starts a Series S; declared here so the console row and the run log say so
+    lite.consoleOnly = QStringLiteral("lockhart");
     lite.launchArgs = {QStringLiteral("run"), QStringLiteral("{gameExe}"), QStringLiteral("--console"), QStringLiteral("series-s"), QStringLiteral("--execute")};
     lite.environment = victoryEnvironment + QList<QPair<QString, QString>>{{QStringLiteral("VICTORY_GAME_DIR"), QStringLiteral("{gameDir}")}} + liteProfile;
     lite.configFile = QStringLiteral("{runnerDir}/data/victory.toml");
@@ -851,6 +883,64 @@ const RunnerSpec* find(const QString& id)
 const RunnerSpec& xsemu()
 {
     return curated().first();
+}
+
+int windowsBuild()
+{
+    // tests and the screenshot lever stand in for the OS, as %XSEMU_GPU% stands in for the GPU (read
+    // every time, so a test may change it; the real probe is read once)
+    const QByteArray forced = qgetenv("XSEMU_WINDOWS_BUILD");
+    if (!forced.isEmpty())
+        return forced.toInt();
+    static const int build = [] {
+#ifdef Q_OS_WIN
+        // GetVersionEx reports Windows 8.1 without a manifest; RtlGetVersion reports the real build
+        using RtlGetVersionFn = LONG(WINAPI*)(PRTL_OSVERSIONINFOW);
+        if (const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) {
+            if (const auto rtlGetVersion = reinterpret_cast<RtlGetVersionFn>(reinterpret_cast<void*>(GetProcAddress(ntdll, "RtlGetVersion")))) {
+                RTL_OSVERSIONINFOW info{};
+                info.dwOSVersionInfoSize = sizeof(info);
+                if (rtlGetVersion(&info) == 0)
+                    return int(info.dwBuildNumber);
+            }
+        }
+        return 0;
+#else
+        return 0;
+#endif
+    }();
+    return build;
+}
+
+bool onWindows10()
+{
+    const int build = windowsBuild();
+    return build > 0 && build < 22000;
+}
+
+bool gpuRunsMeshShaders(quint32 vendorId, const QString& gpuName)
+{
+    if (gpuName.isEmpty())
+        return false;
+    switch (vendorId) {
+    case kVendorNvidia:
+        // Turing and later: RTX 20xx and up (workstation RTX names too), and the GTX 16xx line.
+        // GTX 10xx and older, TITAN and Quadro P are Pascal or earlier, with no mesh shaders.
+        return gpuName.contains(QLatin1String("RTX"), Qt::CaseInsensitive) || gpuName.contains(QLatin1String("GTX 16"), Qt::CaseInsensitive);
+    case kVendorAmd:
+        // RDNA 2 and later: RX 6000/7000/9000. RX 5000 and older, RX Vega and Radeon VII are not.
+        if (!gpuName.contains(QLatin1String("RX "), Qt::CaseInsensitive))
+            return false;
+        for (const QString& word : gpuName.split(QLatin1Char(' '), Qt::SkipEmptyParts)) {
+            bool digits = false;
+            const uint model = word.toUInt(&digits);
+            if (digits)
+                return model >= 6000;
+        }
+        return false;
+    case kVendorIntel: return gpuName.contains(QLatin1String("Arc"), Qt::CaseInsensitive);
+    default: return false;
+    }
 }
 
 QString vendorName(quint32 vendorId)

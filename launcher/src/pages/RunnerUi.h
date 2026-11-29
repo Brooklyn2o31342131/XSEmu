@@ -18,6 +18,10 @@ QString provenance(const RunnerSpec& spec);   // "Community build, pinned versio
 Badge* vendorBadge(const RunnerSpec& spec);   // nullptr when the runner has no badge
 // The badge on the recommended runner: "Recommended for low-VRAM GPUs" when the card's VRAM won it.
 QString recommendedBadge(const Runners::Recommendation& rec);
+// The card line for a runner Windows 10 cannot start yet ("", when it can), and the full sentence its
+// tooltip carries.
+QString runtimeWarning(const RunnerSpec& spec);
+QString runtimeWarningDetail(const RunnerSpec& spec);
 void updatePrecacheBadge(Badge* badge, const RunnerSpec& spec, bool coreWarmupEnabled);
 Badge* statusBadge(const RunnerManager::Status& status, bool isDefault);
 void updateStatusBadge(Badge* badge, const RunnerManager::Status& status);

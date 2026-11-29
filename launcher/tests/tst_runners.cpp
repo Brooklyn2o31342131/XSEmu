@@ -54,6 +54,8 @@ private slots:
     void precacheCapability();
     void percyScarlett();
     void mandyAndVictoryLite();
+    void runnerRuntimeOnWindows10();
+    void meshShaderFamilies();
     void portWatchLaunchContracts();
     void recommendation();
     void parsers_data();
@@ -405,6 +407,75 @@ void TestRunners::mandyAndVictoryLite()
     QCOMPARE(lite->recommendMinVramBytes, 2 * kGb);
     QCOMPARE(lite->recommendMaxVramBytes, 6 * kGb);
     QCOMPARE(lite->recommendMinRamBytes, 14 * kGb);
+}
+
+// The Direct3D 12 runtime Windows 10 does not have: the gate that refuses to start a runner until the
+// file its program needs is beside it. The OS is faked here, as the screenshot lever does.
+void TestRunners::runnerRuntimeOnWindows10()
+{
+    const RunnerSpec* m = Runners::find(QStringLiteral("mandy"));
+    const RunnerSpec* lite = Runners::find(QStringLiteral("victory-lite"));
+    QVERIFY(m && lite);
+    QCOMPARE(m->runtimeFile, QStringLiteral("D3D12/D3D12Core.dll"));
+    QVERIFY(!m->runtimeHint.isEmpty());
+    QCOMPARE(lite->runtimeFile, QStringLiteral("D3D12/D3D12Core.dll"));
+    QVERIFY(lite->runtimeHint.contains(QStringLiteral("1.620.2")));
+
+    qunsetenv("XSEMU_WINDOWS_BUILD");
+    QVERIFY(m->runtimeProblem().isEmpty()); // not Windows at all
+    qputenv("XSEMU_WINDOWS_BUILD", "22631");
+    QVERIFY(m->runtimeProblem().isEmpty()); // Windows 11: its own Direct3D 12 is new enough
+    qputenv("XSEMU_WINDOWS_BUILD", "19045");
+    const QString problem = m->runtimeProblem();
+    QVERIFY2(!problem.isEmpty(), "Windows 10 needs the file");
+    QVERIFY2(problem.contains(QDir::toNativeSeparators(QDir(m->installDir()).filePath(QStringLiteral("D3D12/D3D12Core.dll")))), qPrintable(problem));
+    QVERIFY2(problem.contains(QStringLiteral("Get-D3D12.cmd")), qPrintable(problem));
+    QVERIFY2(lite->runtimeProblem().contains(QStringLiteral("D3D12Core.dll")), qPrintable(lite->runtimeProblem()));
+
+    // the file where the program looks for it ends the refusal
+    const QString dir = QDir(lite->installDir()).filePath(QStringLiteral("D3D12"));
+    QVERIFY(QDir().mkpath(dir));
+    QFile dll(QDir(dir).filePath(QStringLiteral("D3D12Core.dll")));
+    QVERIFY(dll.open(QIODevice::WriteOnly));
+    dll.write("a stand-in, not Microsoft's file");
+    dll.close();
+    QVERIFY(lite->runtimeProblem().isEmpty());
+    QVERIFY(!m->runtimeProblem().isEmpty()); // Mandy's own folder still has none
+    qunsetenv("XSEMU_WINDOWS_BUILD");
+    QDir(QDir(lite->dataDir())).removeRecursively();
+}
+
+// Which GPUs can draw the world at all with the VIctory forks: mesh shaders and shader model 6.6.
+void TestRunners::meshShaderFamilies()
+{
+    QVERIFY(Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce GTX 1650")));
+    QVERIFY(Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce RTX 3060")));
+    QVERIFY(Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce RTX 5090")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce GTX 1080")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce GTX 970")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QStringLiteral("NVIDIA Quadro P4000")));
+    QVERIFY(Runners::gpuRunsMeshShaders(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX 6600")));
+    QVERIFY(Runners::gpuRunsMeshShaders(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX 7900 XTX")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX 580")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX Vega 64")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX 5700 XT")));
+    QVERIFY(Runners::gpuRunsMeshShaders(Runners::kVendorIntel, QStringLiteral("Intel Arc A770")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorIntel, QStringLiteral("Intel Iris Xe Graphics")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorIntel, QStringLiteral("Intel UHD Graphics 770")));
+    QVERIFY(!Runners::gpuRunsMeshShaders(Runners::kVendorNvidia, QString()));
+
+    // and through the recommendation: the low-VRAM window never offers it to a card that cannot draw
+    auto all = [](const QString&) { return true; };
+    const auto rec = [&all](quint32 vendor, const QString& name, int vramGb) {
+        return Runners::recommend(vendor, name, quint64(vramGb) * kGb, 16 * kGb, all).runnerId;
+    };
+    QCOMPARE(rec(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce GTX 1650"), 4), QStringLiteral("victory-lite"));
+    QCOMPARE(rec(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX 6600"), 6), QStringLiteral("victory-lite"));
+    QCOMPARE(rec(Runners::kVendorIntel, QStringLiteral("Intel Arc A770"), 6), QStringLiteral("victory-lite"));
+    QCOMPARE(rec(Runners::kVendorNvidia, QStringLiteral("NVIDIA GeForce GTX 1080"), 4), QStringLiteral("victory-nvidia"));
+    QCOMPARE(rec(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX 580"), 4), QStringLiteral("victory-dexnom"));
+    QCOMPARE(rec(Runners::kVendorAmd, QStringLiteral("AMD Radeon RX Vega 64"), 4), QStringLiteral("victory-dexnom"));
+    QCOMPARE(rec(Runners::kVendorIntel, QStringLiteral("Intel Iris Xe Graphics"), 6), QStringLiteral("xsemu"));
 }
 
 void TestRunners::portWatchLaunchContracts()

@@ -168,6 +168,15 @@ Runners::Recommendation recommendation(Services& s)
                               [&s](const QString& id) { return s.runners.isInstallable(id); });
 }
 
+QString runtimeWarning(const RunnerSpec& spec)
+{
+    if (spec.runtimeProblem().isEmpty())
+        return {};
+    return QStringLiteral("Windows 10 needs %1").arg(QFileInfo(spec.runtimeFile).fileName());
+}
+
+QString runtimeWarningDetail(const RunnerSpec& spec) { return spec.runtimeProblem(); }
+
 QString recommendedBadge(const Runners::Recommendation& rec)
 {
     return rec.lowVram ? QStringLiteral("Recommended for low-VRAM GPUs") : QStringLiteral("Recommended for your GPU");

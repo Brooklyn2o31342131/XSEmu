@@ -65,6 +65,10 @@ struct RunnerSpec {
     QList<QPair<QString, QString>> artifacts; // {built file relative to the target dir, file in bin}
     QString executable;      // the runner's program, relative to its install dir
     QString buildNote;       // shown before a source build starts
+    // A file the program needs beside its executable on Windows 10 and older, where Windows' own
+    // Direct3D 12 stops at shader model 6.5 (relative to its install dir), and where to get it.
+    QString runtimeFile;
+    QString runtimeHint;
 
     // Tokens in arguments and environment: {gameDir} {gameExe} {gameExeDir} {titleId} {console}
     // ("series-s"/"series-x") {consoleType} ("lockhart"/"anaconda", as xcl.toml names them)
@@ -112,6 +116,9 @@ struct RunnerSpec {
     // window (0 on either end: open) is where the recommendation prefers it over the vendor forks.
     quint64 recommendMinVramBytes = 0;
     quint64 recommendMaxVramBytes = 0;
+    // Its tuning assumes mesh shaders and shader model 6.6, so the recommendation only offers it for a
+    // GPU that has them (Runners::gpuRunsMeshShaders): a 4 GB Pascal card cannot draw the world at all.
+    bool recommendNeedsMeshShaders = false;
     QString cacheDir;        // its shader/pipeline cache (tokens allowed); empty: unknown
     // A config file written as TOML before every run and every pre-cache step, so the program finds
     // it wherever the runner is now: [paths] key = value for each entry (tokens allowed).
@@ -136,6 +143,9 @@ struct RunnerSpec {
     // One sentence for the disabled control and the tooltip that say a pre-cache cannot be offered:
     // why this runner has none and what it does instead.
     QString precacheUnsupportedReason() const;
+    // Why the program cannot run on this PC as it stands (empty when it can): Windows 10 without the
+    // Direct3D 12 runtime it needs beside it.
+    QString runtimeProblem() const;
     // The curated version string: the release tag, or the first 7 characters of the commit.
     QString pinnedVersion() const;
     // True when the list pins something installable on this OS (a tag with asset and hash, or a commit).
@@ -186,6 +196,15 @@ inline constexpr quint32 kVendorAmd = 0x1002;
 inline constexpr quint32 kVendorIntel = 0x8086;
 QString vendorName(quint32 vendorId); // "NVIDIA", "AMD", "Intel", "" when unknown
 
+// The Windows build number the launcher runs on (22000 and up is Windows 11); 0 elsewhere.
+// %XSEMU_WINDOWS_BUILD% stands in for it, for tests and the screenshot lever.
+int windowsBuild();
+bool onWindows10();
+// Whether a GPU of this vendor and name runs mesh shaders and shader model 6.6, which the VIctory
+// forks need: NVIDIA Turing and later (GTX 16xx, RTX 20xx and up), AMD RDNA 2 and later (RX 6000 and
+// up), Intel Arc. Empty names and other vendors: no.
+bool gpuRunsMeshShaders(quint32 vendorId, const QString& gpuName);
+
 struct Recommendation {
     QString runnerId;
     QString reason;       // a human sentence: why this runner for this PC
@@ -208,6 +227,7 @@ Recommendation recommend(quint32 gpuVendorId, const QString& gpuName, quint64 vr
     for (const RunnerSpec& r : curated()) {
         if (r.recommendMaxVramBytes == 0 || vramBytes == 0 || vramBytes > r.recommendMaxVramBytes
             || (r.recommendMinVramBytes != 0 && vramBytes < r.recommendMinVramBytes)
+            || (r.recommendNeedsMeshShaders && !gpuRunsMeshShaders(gpuVendorId, gpuName))
             || (r.recommendFor != RunnerSpec::Vendor::Any && r.recommendFor != want)
             || ramBytes < r.recommendMinRamBytes || !installable(r.id))
             continue;
