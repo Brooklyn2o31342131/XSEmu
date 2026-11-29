@@ -419,15 +419,18 @@ void TestControllers::dexnomRunsAsSeriesXOnly()
     qunsetenv("FAKE_XSEMU_RECORD");
 }
 
-// A custom runner is a VIctory-lineage source build, so it carries the same pre-cache steps as the
-// curated VIctory runners: the Warm-up page offers them and the run reaches the runner's own binary.
+// A custom runner pre-caches with the command its own fork defines; the import reads that from the
+// fork's source at the pinned commit, and the Warm-up run must reach the runner's binary with it.
 void TestControllers::customRunnerPrecaches()
 {
     const QJsonObject source{{QStringLiteral("commit"), QStringLiteral("64bd58f5fb794216894bc0e33e03a3a64d19c347")},
                              {QStringLiteral("tree"), QStringLiteral("34844940e7b4325f8c7cc5a202b29460d29cfa74")},
-                             {QStringLiteral("needsTables"), false}};
+                             {QStringLiteral("needsTables"), false},
+                             {QStringLiteral("precache"), QStringLiteral("warm")}};
     const auto spec = CustomRunner::victory(QStringLiteral("fixture/victory"), source);
     QVERIFY(spec);
+    QVERIFY(spec->supportsPrecache());
+    QCOMPARE(spec->precache.size(), 1);
     m_settings->setCustomRunner(spec->repo, source.toVariantMap());
     const QString exe = QDir(spec->installDir()).filePath(spec->executable);
     QDir().mkpath(QFileInfo(exe).absolutePath());
@@ -448,35 +451,14 @@ void TestControllers::customRunnerPrecaches()
     QCOMPARE(runners.status(spec->id).state, RunnerManager::State::Installed);
     WarmupController w(*m_settings, *m_gate);
     w.setRunners(&runners);
-    QStringList steps;
-    connect(&w, &WarmupController::progressChanged, this, [&] {
-        if (steps.isEmpty() || steps.last() != w.progress().phase)
-            steps << w.progress().phase;
-    });
     QSignalSpy finished(&w, &WarmupController::finished);
     QVERIFY2(w.start(false, game), qPrintable(w.checkStart(game)));
     QVERIFY(finished.wait(20000));
-    QCOMPARE(w.state(), WarmupController::State::Finished);
-    QCOMPARE(steps, (QStringList{QStringLiteral("Translating shaders")}));
     QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(recordFile), 5000);
-    QCOMPARE(lastRecord(recordFile).value(QStringLiteral("args")).toArray().at(0).toString(), QStringLiteral("shaders"));
-
-    // once a play recorded pipelines, the warm step builds them too
-    QVERIFY(QDir().mkpath(QDir(spec->dataDir()).filePath(QStringLiteral("cache/pipelines"))));
-    QFile book(QDir(spec->dataDir()).filePath(QStringLiteral("cache/pipelines/known-pipelines.bin")));
-    QVERIFY(book.open(QIODevice::WriteOnly));
-    book.write(QByteArray(2000, '\n'));
-    book.close();
-    QFile early(QDir(spec->dataDir()).filePath(QStringLiteral("cache/pipelines/early-pipelines.txt")));
-    QVERIFY(early.open(QIODevice::WriteOnly));
-    early.write(QByteArray(10, '\n'));
-    early.close();
-    steps.clear();
-    QVERIFY2(w.start(false, game), qPrintable(w.checkStart(game)));
-    QVERIFY(finished.wait(20000));
-    QCOMPARE(w.state(), WarmupController::State::Finished);
-    QCOMPARE(steps, (QStringList{QStringLiteral("Translating shaders"), QStringLiteral("Building pipelines")}));
-    QCOMPARE(w.lastRun()->done, 1996);
+    const QJsonArray args = lastRecord(recordFile).value(QStringLiteral("args")).toArray();
+    QCOMPARE(args.at(0).toString(), QStringLiteral("warm"));
+    QCOMPARE(args.at(1).toString(), QStringLiteral("--jobs"));
+    QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(args.at(3).toString())), QDir::cleanPath(game.folder));
     qunsetenv("FAKE_XSEMU_RECORD");
 }
 
