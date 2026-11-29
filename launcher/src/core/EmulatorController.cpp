@@ -102,7 +102,7 @@ EmulatorController::LaunchCheck EmulatorController::checkLaunch(const Game& game
         // not started to fail in its first frame
         if (const QString why = spec.runtimeProblem(); !why.isEmpty()) {
             c.problem = LaunchCheck::Problem::RunnerRuntimeMissing;
-            c.reason = QStringLiteral("%1. Nothing was started.").arg(why);
+            c.reason = QStringLiteral("%1 Nothing was started.").arg(why);
             return c;
         }
     } else if (!QFileInfo(emulator).isExecutable()) {

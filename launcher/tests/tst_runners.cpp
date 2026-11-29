@@ -62,6 +62,7 @@ private slots:
     void parsers();
     void installsReleaseAsset();
     void installsStandaloneExecutable();
+    void reinstallKeepsPlacedRuntime();
 #ifdef Q_OS_LINUX
     void rejectsDownloadWriteFailure();
 #endif
@@ -627,6 +628,44 @@ void TestRunners::installsStandaloneExecutable()
     const auto metadata = QJsonDocument::fromJson(record.readAll()).object();
     QCOMPARE(metadata.value(QStringLiteral("executable")).toString(), spec.executable);
     QCOMPARE(metadata.value(QStringLiteral("version")).toString(), spec.releaseTag);
+}
+
+// A runner rebuilt from source or reinstalled replaces its program folder, but the Direct3D 12 runtime
+// the user placed beside the program is theirs to keep: a reinstall must not send Windows 10 users back
+// to the same missing-file refusal.
+void TestRunners::reinstallKeepsPlacedRuntime()
+{
+    const QString asset = m_dir.filePath(QStringLiteral("keep-runtime.exe"));
+    QFile payload(asset);
+    QVERIFY(payload.open(QIODevice::WriteOnly));
+    QCOMPARE(payload.write("fixture, not a real executable"), 30);
+    payload.close();
+
+    RunnerSpec spec = *Runners::find(QStringLiteral("victory-nvidia"));
+    spec.id = QStringLiteral("keep-runtime-fixture");
+    spec.assetName = spec.executable = QStringLiteral("keep-runtime.exe");
+    spec.assetUrl = QUrl::fromLocalFile(asset).toString();
+    spec.assetSha256 = sha256(asset);
+    spec.runtimeFile = QStringLiteral("D3D12/D3D12Core.dll");
+
+    const QString placed = QDir(spec.installDir()).filePath(spec.runtimeFile);
+    for (int pass = 0; pass < 2; ++pass) {
+        RunnerInstall installer(spec);
+        QSignalSpy done(&installer, &RunnerInstall::finished);
+        installer.start();
+        QVERIFY(done.count() == 1 || done.wait(30000));
+        QVERIFY2(done.first().at(0).toBool(), qPrintable(done.first().at(1).toString()));
+        if (pass == 0) {
+            QVERIFY(QDir().mkpath(QFileInfo(placed).path()));
+            QFile dll(placed);
+            QVERIFY(dll.open(QIODevice::WriteOnly));
+            dll.write("a stand-in, not Microsoft's file");
+            dll.close();
+        }
+    }
+    QVERIFY(QFileInfo::exists(placed));
+    QVERIFY(QFileInfo::exists(QDir(spec.installDir()).filePath(spec.executable)));
+    QVERIFY(!QFileInfo::exists(spec.installDir() + QStringLiteral(".old")));
 }
 
 #ifdef Q_OS_LINUX
