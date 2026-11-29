@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QSet>
 #include <QWidget>
 
 class Label;
@@ -21,6 +22,7 @@ public:
 private:
     void reorder();
     QString installingId() const;
+    QSet<QString> onPc() const; // the runners listed under "On this PC"
 
     Services& m_s;
     QVBoxLayout* m_list;
@@ -30,4 +32,5 @@ private:
     Label* m_installedCount;
     Label* m_availableCount;
     QString m_busy;
+    QSet<QString> m_onPc;
 };
