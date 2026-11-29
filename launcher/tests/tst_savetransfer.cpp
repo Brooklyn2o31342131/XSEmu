@@ -97,6 +97,30 @@ private slots:
         QCOMPARE(SaveTransfer::backups(*target, data).size(), 1);
     }
 
+    // Only a runner's own declared profile counts: a VICTORY_DATA_DIR in the launcher's environment
+    // (a standalone VIctory install on the same PC) must not turn a runner into a save destination.
+    void inheritedEnvironmentIsNotASaveLayout()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        qputenv("XSEMU_LAUNCHER_DATA", temp.filePath(QStringLiteral("launcher")).toUtf8());
+        qputenv("XSEMU_RUNNERS_DIR", temp.filePath(QStringLiteral("runners")).toUtf8());
+        qputenv("XCL_DATA_ROOT", temp.filePath(QStringLiteral("core")).toUtf8());
+        qputenv("VICTORY_DATA_DIR", temp.filePath(QStringLiteral("elsewhere/VIctory")).toUtf8());
+        AppSettings settings;
+        QList<const RunnerSpec*> curated;
+        for (const RunnerSpec& spec : Runners::curated())
+            curated << &spec;
+        const auto targets = SaveTransfer::targets(settings, curated);
+        qunsetenv("VICTORY_DATA_DIR");
+        for (const auto& target : targets) {
+            if (target.runner == QLatin1String("xvalkyrie") || target.runner == QLatin1String("openscarlett")) {
+                QVERIFY2(!target.format, qPrintable(target.runner));
+                QVERIFY2(target.root.isEmpty(), qPrintable(target.root));
+            }
+        }
+    }
+
     void backsUpOverwrittenSlotsAndRestoresBothDirections()
     {
         QTemporaryDir temp;

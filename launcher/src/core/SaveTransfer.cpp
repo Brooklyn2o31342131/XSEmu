@@ -8,6 +8,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <algorithm>
 #include <QFileInfo>
 #include <QUuid>
 
@@ -69,12 +70,19 @@ QList<SaveTransfer::Target> SaveTransfer::targets(const AppSettings& settings, c
             result.append(Target{spec->id, QDir(coreData).filePath(titleId() + QStringLiteral("/gamesave/") + scid), SaveStore::Format::Core});
             continue;
         }
-        // a runner's save layout is whatever its own environment says it reads: the VIctory lineage
-        // points VICTORY_DATA_DIR at its profile, and a runner with no such variable has no layout
-        // the launcher can verify, custom or not
+        // a runner's save layout is what its own spec declares: the VIctory lineage names
+        // VICTORY_DATA_DIR for its profile. Only a declared entry counts — the same variable in the
+        // launcher's own environment (a standalone VIctory install on the machine) is not that
+        // runner's storage, so a runner that declares none has no layout to write into.
+        const bool declaresDataDir = std::any_of(spec->environment.cbegin(), spec->environment.cend(),
+                                                 [](const QPair<QString, QString>& entry) {
+                                                     return entry.first == QLatin1String("VICTORY_DATA_DIR");
+                                                 });
         const auto tokens = spec->tokens({}, {}, titleId(), QStringLiteral("lockhart"), 0);
-        const QString victoryData = QDir::fromNativeSeparators(spec->processEnvironment(tokens, settings.runnerOptions(spec->id), false)
-                                                                   .value(QStringLiteral("VICTORY_DATA_DIR")));
+        const QString victoryData = declaresDataDir
+            ? QDir::fromNativeSeparators(spec->processEnvironment(tokens, settings.runnerOptions(spec->id), false)
+                                             .value(QStringLiteral("VICTORY_DATA_DIR")))
+            : QString();
         if (!victoryData.isEmpty() && QDir::isAbsolutePath(victoryData))
             result.append(Target{spec->id, QDir(victoryData).filePath(QStringLiteral("7952987A/saves/0009000000000001/") + scid), SaveStore::Format::Victory});
         else
