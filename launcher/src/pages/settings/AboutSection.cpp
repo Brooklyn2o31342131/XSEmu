@@ -77,9 +77,15 @@ QWidget* SettingsSections::about(Services& s)
             *asking = true;
             const QPointer<QWidget> row = emu;
             QThreadPool::globalInstance()->start([exe, key, marker = s.gate.busyMarker(), row, again, asking, asked, held] {
-                if (!*held && !ProcessGate::externalFor(marker).busy())
+                // Only a question that was really asked and not abandoned may be remembered: the
+                // gate can turn busy between the refresh's check and this one, and then this worker
+                // learned nothing about the file.
+                bool probed = false;
+                if (!*held && !ProcessGate::externalFor(marker).busy()) {
                     EmulatorBuild::probe(exe, [held] { return held->load(); });
-                const bool finished = !held->load();
+                    probed = true;
+                }
+                const bool finished = probed && !held->load();
                 QMetaObject::invokeMethod(qApp, [row, again, asking, asked, key, finished] {
                     *asking = false;
                     if (finished)
