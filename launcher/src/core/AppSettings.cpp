@@ -305,6 +305,12 @@ void AppSettings::setRunnerOption(const QString& id, const QString& key, bool on
 
 bool AppSettings::windowGameBarAutoHide() const { return read(Key::WindowGameBarAutoHide, false).toBool(); }
 void AppSettings::setWindowGameBarAutoHide(bool on) { write(Key::WindowGameBarAutoHide, on); }
+bool AppSettings::startFullScreen() const { return read(Key::StartFullScreen, false).toBool(); }
+void AppSettings::setStartFullScreen(bool on) { write(Key::StartFullScreen, on); }
+bool AppSettings::gameBoost() const { return read(Key::GameBoost, true).toBool(); }
+void AppSettings::setGameBoost(bool on) { write(Key::GameBoost, on); }
+int AppSettings::gamePriority() const { return qBound(0, read(Key::GamePriority, 1).toInt(), 2); }
+void AppSettings::setGamePriority(int priority) { write(Key::GamePriority, qBound(0, priority, 2)); }
 
 bool AppSettings::storeOfflineError() const { return read(Key::StoreOfflineError, true).toBool(); }
 void AppSettings::setStoreOfflineError(bool on) { write(Key::StoreOfflineError, on); }

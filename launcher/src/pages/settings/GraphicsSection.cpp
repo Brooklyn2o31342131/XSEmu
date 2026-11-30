@@ -38,10 +38,26 @@ QWidget* SettingsSections::graphics(Services& s)
 
     sec.caps(QStringLiteral("Window"));
     auto* start = new SegmentedControl({QStringLiteral("Window"), QStringLiteral("Fullscreen")});
-    sec.row(QStringLiteral("Start games in"), {}, start)->setUnavailable(QStringLiteral("Games start in a window; F11 switches. Choosing is not in this launcher build yet."));
+    start->setCurrentIndex(s.settings.startFullScreen() ? 1 : 0);
+    QObject::connect(start, &SegmentedControl::currentChanged, sec.page, [&s](int i) { s.settings.setStartFullScreen(i == 1); });
+    sec.row(QStringLiteral("Start games in"), QStringLiteral("F11 switches while playing; Esc leaves fullscreen."), start);
     auto* bar = SettingsKit::dropdown({{QStringLiteral("Always shown"), false}, {QStringLiteral("Auto-hide"), true}}, s.settings.windowGameBarAutoHide(), 160);
     QObject::connect(bar, &QComboBox::activated, sec.page, [&s, bar] { s.settings.setWindowGameBarAutoHide(bar->currentData().toBool()); });
     sec.row(QStringLiteral("Game bar in a window"), QStringLiteral("The bar is also the window's title bar, so it stays by default."), bar);
+
+    sec.caps(QStringLiteral("Performance"));
+    auto* boost = new Toggle;
+    boost->setChecked(s.settings.gameBoost());
+    QObject::connect(boost, &Toggle::toggled, sec.page, [&s](bool on) { s.settings.setGameBoost(on); });
+    sec.row(QStringLiteral("Game performance boost"),
+            QStringLiteral("Raises the game's priority, stops Windows throttling it when it isn't the focused window, keeps the screen awake, and sets Windows to run the emulator on the high-performance GPU unless you chose one. Applies from the next launch."),
+            boost);
+    auto* priority = SettingsKit::dropdown({{QStringLiteral("Normal"), 0}, {QStringLiteral("Above normal"), 1}, {QStringLiteral("High"), 2}},
+                                           s.settings.gamePriority(), 160);
+    QObject::connect(priority, &QComboBox::activated, sec.page, [&s, priority] { s.settings.setGamePriority(priority->currentData().toInt()); });
+    sec.row(QStringLiteral("Game priority"),
+            QStringLiteral("Above normal wins CPU time over background apps. High can make other apps stutter while shaders compile."),
+            priority);
 
     sec.caps(QStringLiteral("Image"));
     auto* scaling = new SegmentedControl({QStringLiteral("Letterbox"), QStringLiteral("Stretch")});

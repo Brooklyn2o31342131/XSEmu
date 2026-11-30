@@ -12,6 +12,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QProcessEnvironment>
+#include <QSet>
 #include <QTimer>
 
 #include <optional>
@@ -173,6 +174,9 @@ private:
     bool m_windowReady = false;
     QTimer m_windowTimer;
     QStringList m_recentOutput; // a runner's last output lines, for its exit message
+    QSet<qint64> m_boosted;     // game processes GameBoost already set up
+    bool m_awake = false;       // GameBoost::keepAwake is on
+    void boostProcesses();
 };
 
 Q_DECLARE_METATYPE(EmulatorController::ExitInfo)

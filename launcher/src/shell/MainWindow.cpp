@@ -215,6 +215,8 @@ void MainWindow::play(const Game& game)
         return;
     }
     enterInGame();
+    if (m_s.settings.startFullScreen() && !isFullScreen())
+        toggleFullScreen();
 }
 
 void MainWindow::enterInGame()

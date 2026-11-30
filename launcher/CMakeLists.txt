@@ -66,6 +66,7 @@ add_library(xsemu_core STATIC
     src/core/DiskSpace.cpp src/core/DiskSpace.h
     src/core/EmulatorController.cpp src/core/EmulatorController.h
     src/core/Format.cpp src/core/Format.h
+    src/core/GameBoost.cpp src/core/GameBoost.h
     src/core/Game.cpp src/core/Game.h
     src/core/GameManifest.cpp src/core/GameManifest.h
     src/core/GraphicsPreset.cpp src/core/GraphicsPreset.h

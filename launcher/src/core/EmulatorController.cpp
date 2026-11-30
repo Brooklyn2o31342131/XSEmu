@@ -2,6 +2,7 @@
 
 #include "AppSettings.h"
 #include "EmulatorBuild.h"
+#include "GameBoost.h"
 #include "HardwareInfo.h"
 #include "Paths.h"
 #include "ProcessGate.h"
@@ -231,6 +232,9 @@ bool EmulatorController::start(const Game& game, quintptr hostWindow, QString* e
     });
 
     setState(State::Booting);
+    connect(p, &QProcess::started, this, &EmulatorController::boostProcesses);
+    if (m_settings.gameBoost())
+        GameBoost::preferHighPerformanceGpu(m_settings.emulatorPath());
     p->startTree(m_settings.emulatorPath(), runArguments(game.folder, hostWindow, m_pipeName));
     m_memoryTimer.start();
     return true;
@@ -298,7 +302,10 @@ bool EmulatorController::startRunner(const RunnerSpec& spec, const Game& game, Q
     m_windowReady = spec.windowReadyLine.isEmpty();
     m_killTimer.setInterval(spec.stopGraceMs);
     setState(State::Booting);
-    p->startTree(program, RunnerSpec::expand(spec.launchArgs, tokens) + spec.settingArguments(overrides, tokens));
+    connect(p, &QProcess::started, this, &EmulatorController::boostProcesses);
+    if (m_settings.gameBoost())
+        GameBoost::preferHighPerformanceGpu(program);
+    p->startTree(program,RunnerSpec::expand(spec.launchArgs, tokens) + spec.settingArguments(overrides, tokens));
     m_windowTimer.start();
     m_memoryTimer.start();
     pollMemory();
@@ -419,6 +426,7 @@ void EmulatorController::pollMemory()
 {
     if (!m_process)
         return;
+    boostProcesses();
     const qint64 held = m_process->heldBytes();
     bool changed = held != m_stats.heldBytes;
     m_stats.heldBytes = held;
@@ -432,8 +440,29 @@ void EmulatorController::pollMemory()
         emit statsChanged();
 }
 
+// New processes in the game's tree (XSEmu starts its host process after launch) get the boost on
+// the next poll; each is set up once.
+void EmulatorController::boostProcesses()
+{
+    if (!m_settings.gameBoost() || !m_process)
+        return;
+    if (!m_awake) {
+        GameBoost::keepAwake(true);
+        m_awake = true;
+    }
+    const auto priority = static_cast<GameBoost::Priority>(m_settings.gamePriority());
+    for (const qint64 pid : m_process->pids())
+        if (!m_boosted.contains(pid) && GameBoost::applyToProcess(pid, priority))
+            m_boosted.insert(pid);
+}
+
 void EmulatorController::onFinished(int exitCode, int exitStatus)
 {
+    m_boosted.clear();
+    if (m_awake) {
+        GameBoost::keepAwake(false);
+        m_awake = false;
+    }
     if (m_state == State::Idle)
         return;
     // read whatever the pipe still holds (the exit line is the last thing written)

@@ -79,6 +79,9 @@ public:
         static constexpr const char* SteamGridDbKey = "covers/steamGridDbKey";
         static constexpr const char* ArtLookups = "covers/lookups";
         static constexpr const char* WindowGameBarAutoHide = "ingame/windowBarAutoHide";
+        static constexpr const char* StartFullScreen = "ingame/startFullScreen";
+        static constexpr const char* GameBoost = "performance/boost";
+        static constexpr const char* GamePriority = "performance/priority";
         static constexpr const char* DefaultRunner = "runners/default";
         static constexpr const char* RunnersFolder = "runners/folder";
         static constexpr const char* RunnerLocations = "runners/locations";
@@ -150,6 +153,17 @@ public:
     // auto-hidden until the mouse reaches the top edge (true). Launcher-side only.
     bool windowGameBarAutoHide() const;
     void setWindowGameBarAutoHide(bool on);
+
+    // Built-in runner games enter launcher fullscreen when they start (false, the default: a window).
+    bool startFullScreen() const;
+    void setStartFullScreen(bool on);
+
+    // On by default: a running game gets gamePriority(), no Windows power throttling, and keeps
+    // the screen awake (GameBoost). Priority: 0 normal, 1 above normal (default), 2 high.
+    bool gameBoost() const;
+    void setGameBoost(bool on);
+    int gamePriority() const;
+    void setGamePriority(int priority);
 
     // The runner a game uses unless its "runner" override names another (Runners ids; "xsemu").
     QString defaultRunner() const;
