@@ -162,6 +162,9 @@ bool extract(const QString& zip, const QString& dir, QString* error)
     for (const QStringList& args : attempts) {
         QProcess p;
         p.setProcessChannelMode(QProcess::MergedChannels);
+        // Nothing here reads input: a tool that inherits the launcher's stdin can wait for a
+        // close that never comes, which is what a test runner's stdin looks like.
+        p.setStandardInputFile(QProcess::nullDevice());
         QElapsedTimer took;
         took.start();
         p.start(args.value(0), args.mid(1));
