@@ -507,7 +507,8 @@ void TestInGame::actionBarFitsTheSmallestWindow()
     // the details page's scroll area re-lays its contents out on the pass after the window's own resize
     QWidget* contents = m_w->gameDetailsPage()->findChild<QWidget*>(QStringLiteral("scrollContents"));
     QVERIFY(contents);
-    QTRY_VERIFY_WITH_TIMEOUT(contents->width() <= m_w->gameDetailsPage()->width(), 2000);
+    QTRY_VERIFY2_WITH_TIMEOUT(contents->width() <= m_w->gameDetailsPage()->width(),
+                              qPrintable(QStringLiteral("the details content needs %1 px, the page has %2").arg(contents->width()).arg(m_w->gameDetailsPage()->width())), 2000);
     QVERIFY2(precache->width() >= precache->sizeHint().width(), qPrintable(QStringLiteral("%1 of %2").arg(precache->width()).arg(precache->sizeHint().width())));
     QVERIFY2(precache->mapTo(m_w.get(), QPoint(precache->width(), 0)).x() <= m_w->width(), "the pre-cache button stays inside the window");
     QVERIFY2(picker->width() >= picker->minimumSizeHint().width(), qPrintable(QStringLiteral("%1 of %2").arg(picker->width()).arg(picker->minimumSizeHint().width())));
