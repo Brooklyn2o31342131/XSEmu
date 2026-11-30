@@ -698,7 +698,8 @@ void CoverArtService::rememberAnswer(const QUrl& url, int status, const QByteArr
 bool CoverArtService::retryOnFallback(QNetworkReply* reply, std::function<void()> again)
 {
     const int status = httpStatus(reply);
-    if (status != 0 && status < 500)
+    const bool transport = status == 0 || (reply->error() != QNetworkReply::NoError && status < 400);
+    if (!transport && status < 500)
         return false;
     const QUrl next = fallbackBase();
     if (next.isEmpty())
@@ -724,6 +725,10 @@ void CoverArtService::startSearch()
             return;
         const int status = httpStatus(reply);
         const QByteArray body = reply->readAll();
+        if (httpStatus(reply) == 0 || (reply->error() != QNetworkReply::NoError && status < 400)) {
+            failCurrent(errorMessage(reply, body)); // the body never arrived; not an answer
+            return;
+        }
         rememberAnswer(url, status, body, kSearchTtlS);
         onSearch(status, body, errorMessage(reply, body));
     });
@@ -782,6 +787,10 @@ void CoverArtService::fetchKind(size_t index)
             return;
         const int status = httpStatus(reply);
         const QByteArray body = reply->readAll();
+        if (httpStatus(reply) == 0 || (reply->error() != QNetworkReply::NoError && status < 400)) {
+            failCurrent(errorMessage(reply, body)); // the body never arrived; not an answer
+            return;
+        }
         rememberAnswer(url, status, body, kArtTtlS);
         onArt(index, url, status, body, errorMessage(reply, body));
     });

@@ -110,14 +110,15 @@ export class DiskCache implements DiskStore {
   async set(key: string, entry: CacheEntry): Promise<void> {
     await (this.counted ??= this.countRetained());
     const data = JSON.stringify(entry);
-    if (this.full || this.written + data.length > this.maxBytes) {
+    const bytes = Buffer.byteLength(data);
+    if (this.full || this.written + bytes > this.maxBytes) {
       this.full = true;
       return;
     }
     try {
       await mkdir(this.dir, { recursive: true });
       await writeFile(this.file(key), data);
-      this.written += data.length;
+      this.written += bytes;
     } catch {
       // A read-only or full disk only costs a cache miss, never a request.
     }
