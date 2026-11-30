@@ -66,6 +66,16 @@ QWidget* SettingsSections::graphics(Services& s)
             highFull);
 
     sec.caps(QStringLiteral("Image"));
+    auto* upscale = new SegmentedControl({QStringLiteral("Bilinear"), QStringLiteral("FSR 1")});
+    upscale->setCurrentIndex(s.settings.fsrUpscaling() ? 1 : 0);
+    QObject::connect(upscale, &SegmentedControl::currentChanged, sec.page, [&s](int i) { s.settings.setFsrUpscaling(i == 1); });
+    sec.row(QStringLiteral("Upscaling"),
+            QStringLiteral("How XSEmu Core fills a window bigger than the game's picture. FSR 1 (AMD FidelityFX) keeps edges sharp where bilinear blurs. Pair it with Series S mode for more FPS. XSEmu Core games only."),
+            upscale);
+    auto* sharp = SettingsKit::dropdown({{QStringLiteral("Sharpest"), 0.0}, {QStringLiteral("Sharp"), 0.25}, {QStringLiteral("Balanced"), 0.5}, {QStringLiteral("Soft"), 1.0}},
+                                        s.settings.fsrSharpness(), 160);
+    QObject::connect(sharp, &QComboBox::activated, sec.page, [&s, sharp] { s.settings.setFsrSharpness(sharp->currentData().toDouble()); });
+    sec.row(QStringLiteral("FSR sharpness"), QStringLiteral("How much FSR 1 sharpens after upscaling. Applies from the next launch."), sharp);
     auto* scaling = new SegmentedControl({QStringLiteral("Letterbox"), QStringLiteral("Stretch")});
     sec.row(QStringLiteral("Scaling"), QStringLiteral("Keep the 16:9 image and fill the rest with black, or stretch it to the window."), scaling)
         ->setUnavailable(QStringLiteral("XSEmu Core always keeps 16:9 with black bars. Stretching is not in this XSEmu Core build yet."));

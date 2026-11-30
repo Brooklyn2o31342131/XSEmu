@@ -213,6 +213,11 @@ QProcessEnvironment runEnvironment(const QProcessEnvironment& base, const AppSet
         for (const auto& [key, value] : GraphicsPreset::environment(*preset))
             env.insert(key, value);
     }
+    // FSR 1 in the host window (hle/d3d12x/fsr1.rs), under the run profile like the preset
+    if (settings.fsrUpscaling()) {
+        env.insert(QStringLiteral("XCL_PRESENT_UPSCALER"), QStringLiteral("fsr1"));
+        env.insert(QStringLiteral("XCL_FSR_SHARPNESS"), QString::number(settings.fsrSharpness(), 'g', 3));
+    }
     for (const auto& [key, value] : parseProfile(runProfile(settings, titleId).join(QLatin1Char('\n'))).entries) {
         if (settingOwning(key).isEmpty())
             env.insert(key, value);

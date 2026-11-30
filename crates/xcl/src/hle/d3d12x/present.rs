@@ -1374,6 +1374,11 @@ unsafe impl Send for Presenter {}
 
 static PRESENTER: Mutex<Option<Presenter>> = Mutex::new(None);
 
+/// `transition` for the presentation helpers beside this module (FSR 1).
+pub(super) unsafe fn barrier(res: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) -> D3D12_RESOURCE_BARRIER {
+    transition(res, before, after)
+}
+
 unsafe fn transition(res: &ID3D12Resource, before: D3D12_RESOURCE_STATES, after: D3D12_RESOURCE_STATES) -> D3D12_RESOURCE_BARRIER {
     D3D12_RESOURCE_BARRIER {
         Type: D3D12_RESOURCE_BARRIER_TYPE_TRANSITION,
@@ -1486,6 +1491,18 @@ struct HostDisplay {
     w: u32,
     h: u32,
     fmt: DXGI_FORMAT,
+    /// FSR 1 (`XCL_PRESENT_UPSCALER=fsr1`): made on the first frame smaller than the window
+    fsr: Option<super::fsr1::Fsr1>,
+    /// FSR 1 could not be set up: bilinear for the rest of the run
+    fsr_failed: bool,
+}
+
+/// The window's client size; None when it is unknown or empty.
+unsafe fn client_size(hwnd: HWND) -> Option<(u32, u32)> {
+    let mut r = RECT::default();
+    GetClientRect(hwnd, &mut r).ok()?;
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    (w > 0 && h > 0).then_some((w as u32, h as u32))
 }
 
 impl HostDisplay {
@@ -1503,26 +1520,53 @@ impl HostDisplay {
         Ok(Self {
             queue, alloc, list, fence: dev.CreateFence(0, D3D12_FENCE_FLAG_NONE)?, value: 0,
             in_flight: None, shown: None, sc: None, w: 0, h: 0, fmt: DXGI_FORMAT_UNKNOWN,
+            fsr: None, fsr_failed: false,
         })
     }
 
     unsafe fn flip(&mut self, dev: &ID3D12Device, hwnd: HWND, frame: DisplayFrame) -> Result<(), FenceError> {
         let desc = frame.surface.GetDesc();
         let err = |op, e| fence::api_error(dev, op, e);
-        let sc = self.swapchain(hwnd, desc.Width as u32, desc.Height, desc.Format)
+        let (sw, sh) = (desc.Width as u32, desc.Height);
+        // FSR 1: a frame smaller than the window is upscaled into a swap chain of the window's
+        // size (both sides at least the frame's, so the fallback copy below still fits)
+        let mut target = None;
+        if super::fsr1::enabled() && !self.fsr_failed && swap_format(desc.Format) == Some(desc.Format) {
+            target = client_size(hwnd).filter(|&(cw, ch)| cw >= sw && ch >= sh && (cw, ch) != (sw, sh));
+            if target.is_some() && self.fsr.as_ref().map_or(true, |f| f.format() != desc.Format) {
+                self.fsr = super::fsr1::Fsr1::new(dev, desc.Format);
+                if self.fsr.is_none() {
+                    self.fsr_failed = true;
+                    target = None;
+                }
+            }
+        }
+        let (w, h) = target.unwrap_or((sw, sh));
+        let sc = self.swapchain(hwnd, w, h, desc.Format)
             .map_err(|e| err("host swap chain", e))?;
         let bb: ID3D12Resource = sc.GetBuffer(sc.GetCurrentBackBufferIndex()).map_err(|e| err("GetBuffer", e))?;
         self.alloc.Reset().map_err(|e| err("host allocator reset", e))?;
         self.list.Reset(&self.alloc, None).map_err(|e| err("host list reset", e))?;
-        self.list.ResourceBarrier(&[
-            transition(&frame.surface, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE),
-            transition(&bb, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST),
-        ]);
-        self.list.CopyResource(&bb, frame.surface.as_ref());
-        self.list.ResourceBarrier(&[
-            transition(&frame.surface, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON),
-            transition(&bb, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT),
-        ]);
+        let upscaled = target.is_some()
+            && self.fsr.as_mut().is_some_and(|f| f.record(dev, &self.list, &frame.surface, sw, sh, &bb, w, h));
+        if !upscaled {
+            self.list.ResourceBarrier(&[
+                transition(&frame.surface, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE),
+                transition(&bb, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST),
+            ]);
+            if (w, h) == (sw, sh) {
+                self.list.CopyResource(&bb, frame.surface.as_ref());
+            } else {
+                // FSR 1 could not record this frame: the frame at the top left, unscaled
+                let dst = D3D12_TEXTURE_COPY_LOCATION { pResource: std::mem::transmute_copy(&bb), Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 } };
+                let src = D3D12_TEXTURE_COPY_LOCATION { pResource: std::mem::transmute_copy(&frame.surface), Type: D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX, Anonymous: D3D12_TEXTURE_COPY_LOCATION_0 { SubresourceIndex: 0 } };
+                self.list.CopyTextureRegion(&dst, 0, 0, 0, &src, None);
+            }
+            self.list.ResourceBarrier(&[
+                transition(&frame.surface, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON),
+                transition(&bb, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT),
+            ]);
+        }
         self.list.Close().map_err(|e| err("host list close", e))?;
         let list = self.list.cast().map_err(|e| err("host list cast", e))?;
         self.queue.ExecuteCommandLists(&[Some(list)]);

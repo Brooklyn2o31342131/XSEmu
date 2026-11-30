@@ -14,6 +14,10 @@
 
 </div>
 
+> **This is a fork.** It adds start-in-fullscreen for every runner, a game performance boost, VSync for
+> VIctory-NVIDIA and FSR 1 upscaling in XSEmu Core. See **[FORK-CHANGES.md](FORK-CHANGES.md)** for what
+> changed and where to find each option.
+
 XSEmu Launcher is the desktop app and the usual way to use XSEmu. Add your game
 folders, browse your library, and pick which runner to use for each game. The
 launcher installs supported community runners on request, shows which ones offer
