@@ -551,7 +551,7 @@ GameDetailsPage::GameDetailsPage(Services& services, QWidget* parent)
     col->setSpacing(0);
     col->addWidget(m_hero);
 
-    auto* bar = new QWidget;
+    auto* bar = m_bar = new QWidget;
     bar->setFixedHeight(76);
     auto* bh = new QHBoxLayout(bar);
     bh->setContentsMargins(0, 0, 0, 0);
@@ -913,7 +913,7 @@ void GameDetailsPage::refresh()
     }
     m_state->setText(stateText);
     // below the compact width the bar drops the badge: the Shader cache card says the same thing
-    m_state->setVisible(!stateText.isEmpty() && !m_compactBar);
+    m_state->setVisible(!stateText.isEmpty() && m_barStage == 0);
     m_state->setToolTip(!heldReason.isEmpty() ? heldReason
                           : !stateDetail.isEmpty() ? stateDetail
                           : !runner.isBuiltIn() && !runner.supportsPrecache() ? runner.precacheUnsupportedReason()
@@ -997,15 +997,24 @@ void GameDetailsPage::refresh()
 void GameDetailsPage::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
-    // the bar keeps one line: below this width Open folder drops to its icon so the runs-with picker
-    // keeps room for the runner's name
-    const bool compact = width() < 900;
-    if (compact != m_compactBar) {
-        m_compactBar = compact;
-        m_openFolder->setText(compact ? QString() : QStringLiteral("Open folder"));
-        m_openFolder->setToolTip(compact ? QStringLiteral("Open folder") : QString());
-        m_state->setVisible(!compact && !m_state->text().isEmpty());
-    }
+    // The bar keeps one line and nothing clips, whatever the font metrics: each control on it gives
+    // up its label for its icon in turn until the bar's own minimum fits the width the page has, and
+    // gets the labels back when there is room. The runs-with picker is the thing that needs the room.
+    const int budget = qMin(width() - 2 * Metrics::PagePadding, Metrics::PageColumnWide);
+    int stage = 0;
+    applyBarStage(0);
+    while (stage < 3 && m_bar->layout()->minimumSize().width() > budget)
+        applyBarStage(++stage);
+}
+
+void GameDetailsPage::applyBarStage(int stage)
+{
+    m_barStage = stage;
+    m_openFolder->setCompact(stage >= 1);
+    m_state->setVisible(stage == 0 && !m_state->text().isEmpty());
+    m_secondary->setCompact(stage >= 2);
+    m_bar->layout()->setSpacing(stage >= 3 ? 4 : 8);
+    m_bar->layout()->activate();
 }
 
 void GameDetailsPage::refreshRunProfile()

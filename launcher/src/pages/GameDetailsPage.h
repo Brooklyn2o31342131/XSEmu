@@ -78,7 +78,9 @@ private:
     QList<SegmentedControl*> m_overrideSegs; // one per override row, built on the first refresh
     Label* m_presetNote = nullptr;           // what the active quality preset sets
     Label* m_consoleNote = nullptr;          // why the console row is pinned, when the runner has one preset
-    bool m_compactBar = false;
+    QWidget* m_bar = nullptr;
+    int m_barStage = 0; // 0: every label; each step above trades a label for its icon
+    void applyBarStage(int stage);
     Label* m_overrideCount = nullptr;
     Button* m_overrideReset = nullptr;
     QString m_runLog; // the log the Last run card links to; empty when none
