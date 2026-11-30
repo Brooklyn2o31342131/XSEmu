@@ -146,12 +146,37 @@ jobs:
             if (Test-Path $log) { "  log {0} bytes" -f (Get-Item $log).Length; Get-Content $log -Tail 80 }
             else { '  wrote no log file' }
           }
-      - name: Reproduce the failing tests under ctest, verbosely
+      - name: Diagnose the two remaining failures
         if: steps.test.outcome == 'failure'
+        continue-on-error: true
         working-directory: build
         shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          XSEMU_SGDB_PROXY: http://127.0.0.1:9/api/v2
         run: |
-          ctest -R '^(tst_runners|tst_ingame|tst_update)$' -V --timeout 130
+          function Show-Emulators($when) {
+            "--- emulator-like processes $when ---"
+            foreach ($n in @('xcl', 'XSEmu', 'game_scarlett_master')) {
+              $found = Get-Process -Name $n -ErrorAction SilentlyContinue
+              if ($found) { $found | ForEach-Object { "  $n.exe pid=$($_.Id)" } } else { "  $n.exe none" }
+            }
+          }
+          Show-Emulators 'before'
+          '=== tst_update alone under ctest ==='
+          ctest -R '^tst_update$' -V --timeout 130
+          '=== tst_update with ctest''s own arguments, from build/tests ==='
+          Push-Location tests
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          & ./tst_update.exe -o -,txt
+          'exit=0x{0:X8} in {1:N1}s' -f $LASTEXITCODE, $sw.Elapsed.TotalSeconds
+          foreach ($f in @('-', '-,txt')) { if (Test-Path $f) { "wrote a file named '$f': $((Get-Item $f).Length) bytes" } }
+          Pop-Location
+          '=== tst_ingame under ctest ==='
+          ctest -R '^tst_ingame$' -V --timeout 130
+          Show-Emulators 'after tst_ingame'
+          '=== tst_update again, after tst_ingame ==='
+          ctest -R '^tst_update$' -V --timeout 130
       - name: Upload test logs when ctest failed
         if: steps.test.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
