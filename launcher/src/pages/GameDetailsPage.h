@@ -3,6 +3,7 @@
 #include "core/EmulatorController.h"
 #include "core/Game.h"
 
+#include <QSpacerItem>
 #include <QWidget>
 
 class ArtworkCard;
@@ -79,6 +80,8 @@ private:
     Label* m_presetNote = nullptr;           // what the active quality preset sets
     Label* m_consoleNote = nullptr;          // why the console row is pinned, when the runner has one preset
     QWidget* m_bar = nullptr;
+    QSpacerItem* m_gapAfterActions = nullptr;
+    QSpacerItem* m_gapBeforeFolder = nullptr;
     int m_barStage = 0; // 0: every label; each step above trades a label for its icon
     void applyBarStage(int stage);
     Label* m_overrideCount = nullptr;

@@ -167,7 +167,9 @@ bool extract(const QString& zip, const QString& dir, QString* error)
             reasons << QStringLiteral("%1 did not start").arg(args.value(0));
             continue;
         }
-        if (!p.waitForFinished(300000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
+        // A tool that stops answering is not allowed to hold the update open: 30 s is many times
+        // what any of these needs for a launcher zip, and the next attempt gets its own turn.
+        if (!p.waitForFinished(30000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
             reasons << QStringLiteral("%1: %2").arg(args.value(0), QString::fromLocal8Bit(p.readAll()).trimmed().section(QLatin1Char('\n'), 0, 0));
             continue;
         }

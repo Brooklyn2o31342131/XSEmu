@@ -558,14 +558,16 @@ GameDetailsPage::GameDetailsPage(Services& services, QWidget* parent)
     bh->setSpacing(8);
     bh->addWidget(m_primary);
     bh->addWidget(m_secondary);
-    bh->addSpacing(12);
+    m_gapAfterActions = new QSpacerItem(12, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
+    bh->addItem(m_gapAfterActions);
     m_gameCard->setObjectName(QStringLiteral("gameCard"));
     m_cacheCard->setObjectName(QStringLiteral("cacheCard"));
     m_state->setObjectName(QStringLiteral("stateBadge"));
     bh->addWidget(m_state);
     bh->addStretch(1);
     bh->addWidget(m_runsWith);
-    bh->addSpacing(4);
+    m_gapBeforeFolder = new QSpacerItem(4, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
+    bh->addItem(m_gapBeforeFolder);
     bh->addWidget(m_openFolder);
     connect(m_runsWith, &RunsWithSelector::manageRunners, this, &GameDetailsPage::manageRunners);
     m_more->setToolTip(QStringLiteral("More"));
@@ -1003,7 +1005,7 @@ void GameDetailsPage::resizeEvent(QResizeEvent* event)
     const int budget = qMin(width() - 2 * Metrics::PagePadding, Metrics::PageColumnWide);
     int stage = 0;
     applyBarStage(0);
-    while (stage < 3 && m_bar->layout()->minimumSize().width() > budget)
+    while (stage < 4 && m_bar->layout()->minimumSize().width() > budget)
         applyBarStage(++stage);
 }
 
@@ -1013,9 +1015,12 @@ void GameDetailsPage::applyBarStage(int stage)
     m_openFolder->setCompact(stage >= 1);
     m_secondary->setCompact(stage >= 2);
     m_bar->layout()->setSpacing(stage >= 3 ? 4 : 8);
+    m_gapAfterActions->changeSize(stage >= 4 ? 0 : 12, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
+    m_gapBeforeFolder->changeSize(stage >= 4 ? 0 : 4, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
     // The state badge is the page's summary of the game, so it goes only on a page narrow enough
     // that the bar cannot hold it — its own rule, not one of the stages above.
     m_state->setVisible(!m_state->text().isEmpty() && width() >= 900);
+    m_bar->layout()->invalidate();
     m_bar->layout()->activate();
 }
 
