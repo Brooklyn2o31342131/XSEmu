@@ -50,8 +50,8 @@ private slots:
             if (target.format)
                 ++usable;
         }
-        QCOMPARE(usable, 9);
-        QCOMPARE(targets.size(), 11);
+        QCOMPARE(usable, 11);
+        QCOMPARE(targets.size(), 13);
         QVERIFY(!QDir(temp.filePath(QStringLiteral("runners"))).exists());
     }
 
