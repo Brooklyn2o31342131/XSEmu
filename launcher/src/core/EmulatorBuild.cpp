@@ -33,7 +33,6 @@ QHash<QString, EmulatorBuild>& answers()
     return kept;
 }
 
-// The answer, or nullopt when abandon() turned true before or while it ran.
 // Whether the file is a Windows program at all. CreateProcess spends close to a minute deciding that
 // a file it cannot load is not one, so a corrupt download is refused from its header instead: the
 // probe must answer "does not run" quickly, not block the update for a minute.
@@ -58,6 +57,7 @@ bool looksLikeProgram(const QString& path)
 }
 #endif
 
+// The answer, or nullopt when abandon() turned true before or while it ran.
 std::optional<QString> ask(const QString& path, const QString& option, const std::function<bool()>& abandon)
 {
     if (abandon && abandon())

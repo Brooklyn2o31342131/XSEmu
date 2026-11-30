@@ -222,7 +222,7 @@ void Button::paintEvent(QPaintEvent*)
         Icon::paint(p, QRectF(x, 0, iconSize(), height()), m_icon, fg, iconSize());
         x += iconSize() + 7;
     }
-    if (!text().isEmpty()) {
+    if (!label.isEmpty()) {
         p.setFont(f);
         p.setPen(fg);
         p.drawText(QRect(x, 0, textW + 2, height()), Qt::AlignVCenter | Qt::AlignLeft, label);
