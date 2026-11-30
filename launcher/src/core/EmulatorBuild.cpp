@@ -5,7 +5,6 @@
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
-#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QMutex>
@@ -26,29 +25,6 @@ QString keyFor(const QFileInfo& fi)
 }
 
 QMutex answersLock; // probes may run on a worker thread
-
-// Whether the file is a Windows program at all. CreateProcess spends a long time working out that a
-// file it cannot load is not one, and an update cannot wait a minute to be told a download is
-// corrupt: this reads the header first, so such a file is refused without being started.
-#ifdef Q_OS_WIN
-bool looksLikeProgram(const QString& path)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly) || f.size() < 0x40)
-        return false;
-    if (f.read(2) != QByteArrayLiteral("MZ"))
-        return false;
-    if (f.seek(0x3C) != 0x3C)
-        return false;
-    const QByteArray at = f.read(4);
-    if (at.size() != 4)
-        return false;
-    const quint32 pe = quint32(quint8(at[0])) | (quint32(quint8(at[1])) << 8) | (quint32(quint8(at[2])) << 16) | (quint32(quint8(at[3])) << 24);
-    if (pe == 0 || qint64(pe) + 4 > f.size() || !f.seek(pe))
-        return false;
-    return f.read(4) == QByteArrayLiteral("PE\0\0");
-}
-#endif
 
 QHash<QString, EmulatorBuild>& answers()
 {
@@ -111,10 +87,6 @@ EmulatorBuild EmulatorBuild::cached(const QString& path)
     b.path = path;
     if (!fi.isFile() || !fi.isExecutable())
         return b;
-#ifdef Q_OS_WIN
-    if (!looksLikeProgram(path))
-        return b;
-#endif
     const QMutexLocker lock(&answersLock);
     return answers().value(keyFor(fi), b);
 }
