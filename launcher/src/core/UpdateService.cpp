@@ -617,6 +617,10 @@ void UpdateService::runInstall(Part part, const ReleasePart& releasePart)
         return;
     }
     const QString unpacked = join(updateDir, part == Part::Launcher ? QStringLiteral("launcher") : QStringLiteral("core"));
+    post([this, name = releasePart.asset] {
+        m_status.message = QStringLiteral("Unpacking %1...").arg(name);
+        emit changed();
+    });
     if (!extract(asset, unpacked, &error)) {
         fail(error);
         return;
@@ -704,6 +708,10 @@ bool UpdateService::applyCore(const QString& staged, const ReleasePart& part, co
         if (fileSha256(file).compare(f.sha256, Qt::CaseInsensitive) != 0)
             return fail(QStringLiteral("%1 in the Core's archive does not have the SHA-256 its release says.").arg(f.name));
     }
+    post([this] {
+        m_status.message = QStringLiteral("Checking the new XSEmu Core...");
+        emit changed();
+    });
     const EmulatorBuild probe = EmulatorBuild::probe(join(staged, program));
     if (!probe.found || !probe.version.startsWith(QLatin1String("XSEmu ")))
         return fail(QStringLiteral("The new XSEmu Core does not answer --version, so it was not installed."));

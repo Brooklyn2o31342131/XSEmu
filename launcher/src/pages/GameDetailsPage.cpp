@@ -599,8 +599,9 @@ GameDetailsPage::GameDetailsPage(Services& services, QWidget* parent)
     oh->setSpacing(10);
     m_ownProfile->setObjectName(QStringLiteral("ownRunProfile"));
     oh->addWidget(m_ownProfile);
-    oh->addWidget(new Label(QStringLiteral("Use a custom run profile for this game"), Label::Style::Small));
-    oh->addStretch(1);
+    auto* ownCaption = new Label(QStringLiteral("Use a custom run profile for this game"), Label::Style::Small);
+    ownCaption->setWordWrap(true);
+    oh->addWidget(ownCaption, 1);
     auto* profileBody = new QWidget;
     auto* pv = new QVBoxLayout(profileBody);
     pv->setContentsMargins(0, 0, 0, 0);
@@ -1110,7 +1111,6 @@ void GameDetailsPage::refreshOverrides()
         }
         if (build) {
             auto* seg = new SegmentedControl(labels);
-            seg->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
             Label* note = nullptr;
             if (!spec.backed) {
                 seg->setEnabled(false);
@@ -1227,7 +1227,6 @@ void GameDetailsPage::refreshRunnerSettings(const RunnerSpec& runner)
         for (const RunnerSpec::Setting& setting : runner.settings) {
             auto* seg = new SegmentedControl(setting.labels);
             seg->setObjectName(QStringLiteral("runnerSetting-") + setting.key);
-            seg->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
             seg->setToolTip(setting.description);
             m_runnerCard->addRow(setting.label, seg, nullptr, setting.key, Qt::AlignLeft)->setToolTip(setting.description);
             m_runnerSegs << seg;

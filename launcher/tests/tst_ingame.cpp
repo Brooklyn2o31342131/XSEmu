@@ -493,8 +493,15 @@ static QString widestCards(const QWidget* page)
         if (!w->isVisible() || !(cls.startsWith(QStringLiteral("Shell")) || cls.endsWith(QStringLiteral("Card"))))
             continue;
         const int min = w->minimumSizeHint().width();
+        QString title;
+        for (const QLabel* child : w->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (child->isVisible() && !child->text().isEmpty()) {
+                title = child->text();
+                break;
+            }
+        }
         if (min > 0)
-            cards.append({min, QStringLiteral("%1=%2").arg(cls).arg(min)});
+            cards.append({min, QStringLiteral("%1(%2)=%3").arg(cls, title.left(18)).arg(min)});
     }
     std::sort(cards.begin(), cards.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     QStringList out;
