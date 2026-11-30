@@ -129,6 +129,17 @@ jobs:
         continue-on-error: true
         working-directory: build
         run: ctest --output-on-failure --timeout 120
+      - name: Show the failed tests' own logs
+        if: steps.test.outcome == 'failure'
+        working-directory: build/tests
+        shell: pwsh
+        run: |
+          $failed = Get-Content ../Testing/Temporary/LastTestsFailed.log -ErrorAction SilentlyContinue |
+            ForEach-Object { ($_ -split ':')[0].Trim() }
+          foreach ($name in $failed) {
+            $log = "./$name.log"
+            if (Test-Path $log) { "===== $name.log ====="; Get-Content $log } else { "===== $name.log is missing =====" }
+          }
       - name: Run each test directly when ctest failed
         if: steps.test.outcome == 'failure'
         working-directory: build
