@@ -174,11 +174,16 @@ QSet<qint64> helperPids()
 
 qint64 startHelper(QProcess& p, const QString& program, const QStringList& arguments)
 {
-    const QMutexLocker lock(&helpersLock);
+    // Not under the lock while the process starts: CreateProcess blocks for as long as Windows takes
+    // to decide it cannot load the program, and the scan only needs the pid recorded by the time it
+    // looks. Every child of this process is ours anyway (see runningEmulatorProcesses), so a helper
+    // the scan meets before it is recorded still cannot be mistaken for another launcher's emulator.
     p.start(program, arguments);
     const qint64 pid = p.processId();
-    if (pid > 0)
+    if (pid > 0) {
+        const QMutexLocker lock(&helpersLock);
         helpers().insert(pid);
+    }
     return pid;
 }
 
@@ -207,6 +212,10 @@ QStringList runningEmulatorProcesses(qint64 excludePid, bool includeRunners)
     for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
         const QString name = QString::fromWCharArray(pe.szExeFile);
         if (static_cast<qint64>(pe.th32ProcessID) == excludePid)
+            continue;
+        // Our own children are the launcher's helpers and the game it started: the gate owns those,
+        // and only something outside this launcher is "another emulator".
+        if (pe.th32ParentProcessID == GetCurrentProcessId())
             continue;
         if (known.contains(name, Qt::CaseInsensitive))
             found.append({name, static_cast<qint64>(pe.th32ProcessID)});
