@@ -146,6 +146,12 @@ jobs:
             if (Test-Path $log) { "  log {0} bytes" -f (Get-Item $log).Length; Get-Content $log -Tail 80 }
             else { '  wrote no log file' }
           }
+      - name: Reproduce the failing tests under ctest, verbosely
+        if: steps.test.outcome == 'failure'
+        working-directory: build
+        shell: pwsh
+        run: |
+          ctest -R '^(tst_runners|tst_ingame|tst_update)$' -V --timeout 130
       - name: Upload test logs when ctest failed
         if: steps.test.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
