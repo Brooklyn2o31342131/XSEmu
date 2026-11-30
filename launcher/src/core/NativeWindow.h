@@ -23,5 +23,10 @@ bool isForeground(quintptr window, quintptr ours = 0);
 // Make window a borderless child of host filling rect (host coordinates). False when it failed.
 bool reparent(quintptr window, quintptr host, const QRect& rect);
 void moveChild(quintptr window, const QRect& rect);
+// Borderless fullscreen for a top-level window: frame removed, filling the monitor it is on.
+// False when it failed or is not supported here.
+bool setBorderlessFullScreen(quintptr window);
+// Whether the window covers its whole monitor.
+bool isFullScreen(quintptr window);
 
 }

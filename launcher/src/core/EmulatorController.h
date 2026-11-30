@@ -176,6 +176,8 @@ private:
     QStringList m_recentOutput; // a runner's last output lines, for its exit message
     QSet<qint64> m_boosted;     // game processes GameBoost already set up
     bool m_awake = false;       // GameBoost::keepAwake is on
+    static constexpr int kFullScreenPolls = 40; // window polls (250 ms) that keep a runner's window fullscreen
+    int m_fullScreenPolls = 0;
     void boostProcesses();
 };
 

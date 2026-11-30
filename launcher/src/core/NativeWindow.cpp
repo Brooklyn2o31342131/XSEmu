@@ -117,6 +117,48 @@ void moveChild(quintptr window, const QRect& rect)
         SetWindowPos(hwnd(window), nullptr, rect.x(), rect.y(), rect.width(), rect.height(), SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
+namespace {
+
+bool monitorRect(HWND w, RECT* out)
+{
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi))
+        return false;
+    *out = mi.rcMonitor;
+    return true;
+}
+
+}
+
+bool setBorderlessFullScreen(quintptr window)
+{
+    HWND w = hwnd(window);
+    RECT m{};
+    if (!IsWindow(w) || !monitorRect(w, &m))
+        return false;
+    if (IsZoomed(w) || IsIconic(w))
+        ShowWindow(w, SW_RESTORE);
+    LONG_PTR style = GetWindowLongPtrW(w, GWL_STYLE);
+    style &= ~(WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX);
+    style |= WS_POPUP;
+    SetWindowLongPtrW(w, GWL_STYLE, style);
+    LONG_PTR ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
+    ex &= ~(WS_EX_DLGMODALFRAME | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE);
+    SetWindowLongPtrW(w, GWL_EXSTYLE, ex);
+    SetWindowPos(w, HWND_TOP, m.left, m.top, m.right - m.left, m.bottom - m.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW | SWP_NOOWNERZORDER);
+    return isFullScreen(window);
+}
+
+bool isFullScreen(quintptr window)
+{
+    HWND w = hwnd(window);
+    RECT r{}, m{};
+    if (!IsWindow(w) || !GetWindowRect(w, &r) || !monitorRect(w, &m))
+        return false;
+    return r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+}
+
 #elif defined(XSEMU_XCB)
 
 namespace {
@@ -262,6 +304,9 @@ void moveChild(quintptr window, const QRect& rect)
     xcb_flush(conn());
 }
 
+bool setBorderlessFullScreen(quintptr) { return false; }
+bool isFullScreen(quintptr) { return false; }
+
 #else
 
 quintptr findTopLevel(const QList<qint64>&) { return 0; }
@@ -272,6 +317,8 @@ void activate(quintptr) {}
 bool isForeground(quintptr, quintptr) { return true; }
 bool reparent(quintptr, quintptr, const QRect&) { return false; }
 void moveChild(quintptr, const QRect&) {}
+bool setBorderlessFullScreen(quintptr) { return false; }
+bool isFullScreen(quintptr) { return false; }
 
 #endif
 

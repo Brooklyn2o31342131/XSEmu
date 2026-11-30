@@ -328,13 +328,26 @@ void EmulatorController::pollGameWindow()
 {
     if (!m_process || m_state == State::Stopping || !m_windowReady)
         return;
-    if (m_gameWindow && NativeWindow::exists(m_gameWindow))
+    if (m_gameWindow && NativeWindow::exists(m_gameWindow)) {
+        // "Start games in: Fullscreen" for a runner's own window: for its first few seconds the
+        // window may still resize itself (splash, then the game's mode), so it is made borderless
+        // fullscreen again until it stays so; after that the user may change it
+        if (m_fullScreenPolls > 0) {
+            --m_fullScreenPolls;
+            if (!NativeWindow::isFullScreen(m_gameWindow))
+                NativeWindow::setBorderlessFullScreen(m_gameWindow);
+        }
         return;
+    }
     // the window may also be replaced (a runner respawns its engine when the title relaunches)
     const quintptr w = NativeWindow::findTopLevel(m_process->pids());
     if (w == m_gameWindow)
         return;
     m_gameWindow = w;
+    if (w && m_settings.startFullScreen()) {
+        NativeWindow::setBorderlessFullScreen(w);
+        m_fullScreenPolls = kFullScreenPolls;
+    }
     if (w && m_state == State::Booting) {
         m_playClock.start();
         setState(State::Running);
@@ -459,6 +472,7 @@ void EmulatorController::boostProcesses()
 void EmulatorController::onFinished(int exitCode, int exitStatus)
 {
     m_boosted.clear();
+    m_fullScreenPolls = 0;
     if (m_awake) {
         GameBoost::keepAwake(false);
         m_awake = false;

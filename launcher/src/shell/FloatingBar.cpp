@@ -143,7 +143,9 @@ void FloatingBar::sync()
                     : st == S::Stopping ? QStringLiteral("Stopping")
                                         : runningFor(m_s.emulator.sessionSeconds()));
     m_stop->setEnabled(st != S::Stopping);
-    const bool wanted = m_screenshot || (game && !m_userHidden && NativeWindow::isForeground(game, isVisible() ? winId() : 0));
+    // (not over a fullscreen game: it would cover the picture)
+    const bool wanted = m_screenshot
+        || (game && !m_userHidden && !NativeWindow::isFullScreen(game) && NativeWindow::isForeground(game, isVisible() ? winId() : 0));
     if (!wanted) {
         hide();
         return;
