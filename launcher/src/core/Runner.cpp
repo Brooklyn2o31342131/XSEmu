@@ -472,7 +472,14 @@ QList<RunnerSpec> build()
                     QStringLiteral("VICTORY_FRAME_INTERVAL_US: the rate frames begin at, over whatever the F1 menu saved. 30 is the title's own rate."),
                     {QStringLiteral("Default (no cap)"), QStringLiteral("30"), QStringLiteral("60"), QStringLiteral("120")},
                     {QString(), QStringLiteral("33333"), QStringLiteral("16667"), QStringLiteral("8333")},
-                    {}, {QStringLiteral("--set"), QStringLiteral("VICTORY_FRAME_INTERVAL_US={value}")}}};
+                    {}, {QStringLiteral("--set"), QStringLiteral("VICTORY_FRAME_INTERVAL_US={value}")}},
+                   // VICTORY_TEARING: by default frames are shown as soon as presented (tearing
+                   // allowed); 0 shows each at the next refresh
+                   {QStringLiteral("vsync"), QStringLiteral("VSync"),
+                    QStringLiteral("VICTORY_TEARING=0: each frame waits for the screen's next refresh, so the picture doesn't tear. Off shows frames at once: a little less input lag, but it can tear."),
+                    {QStringLiteral("Default (off)"), QStringLiteral("On")},
+                    {QString(), QStringLiteral("0")},
+                    {}, {QStringLiteral("--set"), QStringLiteral("VICTORY_TEARING={value}")}}};
     nv.cacheDir = QStringLiteral("{runnerDir}/cache");
     nv.precache = {{{QStringLiteral("warm")}, QStringLiteral("victory-warm"), false,
                     RunnerSpec::PrecacheCancel::Kill, QStringLiteral("Building pipelines"),
