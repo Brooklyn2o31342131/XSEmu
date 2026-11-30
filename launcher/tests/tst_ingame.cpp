@@ -522,7 +522,12 @@ void TestInGame::actionBarFitsTheSmallestWindow()
     m_w->resize(1900, 900);
     QTRY_VERIFY_WITH_TIMEOUT(contents->width() <= m_w->gameDetailsPage()->width(), 2000);
     QTRY_VERIFY2_WITH_TIMEOUT(cacheCard->mapTo(m_w->gameDetailsPage(), QPoint()).x() > gameCard->mapTo(m_w->gameDetailsPage(), QPoint()).x(),
-                              "two columns on a wide window", 2000);
+                              qPrintable(QStringLiteral("two columns on a wide window: game card %1, cache card %2, page %3, columns %4")
+                                             .arg(gameCard->minimumSizeHint().width())
+                                             .arg(cacheCard->minimumSizeHint().width())
+                                             .arg(m_w->gameDetailsPage()->width())
+                                             .arg(m_w->gameDetailsPage()->findChild<QWidget*>(QStringLiteral("detailsColumns"))->minimumSizeHint().width())),
+                              2000);
     QVERIFY2(picker->mapTo(m_w.get(), QPoint(picker->width(), 0)).x() <= m_w->width(), "the bar still fits at 1900");
     m_w->resize(1280, 800);
 }

@@ -162,15 +162,20 @@ bool extract(const QString& zip, const QString& dir, QString* error)
     for (const QStringList& args : attempts) {
         QProcess p;
         p.setProcessChannelMode(QProcess::MergedChannels);
+        QElapsedTimer took;
+        took.start();
         p.start(args.value(0), args.mid(1));
         if (!p.waitForStarted(5000)) {
             reasons << QStringLiteral("%1 did not start").arg(args.value(0));
+            qWarning("core update: %s did not start after %lld ms", qPrintable(args.value(0)), took.elapsed());
             continue;
         }
         // A tool that stops answering is not allowed to hold the update open: 30 s is many times
         // what any of these needs for a launcher zip, and the next attempt gets its own turn.
         if (!p.waitForFinished(30000) || p.exitStatus() != QProcess::NormalExit || p.exitCode() != 0) {
             reasons << QStringLiteral("%1: %2").arg(args.value(0), QString::fromLocal8Bit(p.readAll()).trimmed().section(QLatin1Char('\n'), 0, 0));
+            qWarning("core update: %s failed after %lld ms (exit %d): %s", qPrintable(args.value(0)), took.elapsed(), p.exitCode(),
+                     qPrintable(reasons.last()));
             continue;
         }
         return true;

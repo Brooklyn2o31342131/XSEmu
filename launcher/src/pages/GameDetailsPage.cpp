@@ -575,6 +575,7 @@ GameDetailsPage::GameDetailsPage(Services& services, QWidget* parent)
     col->addWidget(bar);
 
     auto* cols = new TwoColumns;
+    cols->setObjectName(QStringLiteral("detailsColumns"));
     col->addWidget(cols);
     col->addStretch(1);
     QVBoxLayout* left = cols->left();
