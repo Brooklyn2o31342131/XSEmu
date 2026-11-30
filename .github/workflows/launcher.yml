@@ -135,7 +135,7 @@ jobs:
         shell: pwsh
         run: |
           $failed = Get-Content ../Testing/Temporary/LastTestsFailed.log -ErrorAction SilentlyContinue |
-            ForEach-Object { ($_ -split ':')[0].Trim() }
+            ForEach-Object { ($_ -split ':', 2)[1].Trim() }
           foreach ($name in $failed) {
             $log = "./$name.log"
             if (Test-Path $log) { "===== $name.log ====="; Get-Content $log } else { "===== $name.log is missing =====" }
@@ -195,6 +195,7 @@ jobs:
           name: launcher-test-logs-windows
           path: |
             build/*.log
+            build/tests/*.log
             build/Testing/Temporary/LastTest.log
             build/Testing/Temporary/LastTestsFailed.log
           if-no-files-found: warn
