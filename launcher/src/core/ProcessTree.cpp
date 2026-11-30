@@ -174,6 +174,7 @@ QSet<qint64> helperPids()
 
 qint64 startHelper(QProcess& p, const QString& program, const QStringList& arguments)
 {
+#ifdef Q_OS_WIN
     // Not under the lock while the process starts: CreateProcess blocks for as long as Windows takes
     // to decide it cannot load the program, and the scan only needs the pid recorded by the time it
     // looks. Every child of this process is ours anyway (see runningEmulatorProcesses), so a helper
@@ -185,6 +186,17 @@ qint64 startHelper(QProcess& p, const QString& program, const QStringList& argum
         helpers().insert(pid);
     }
     return pid;
+#else
+    // fork and exec are quick here, so the pid is recorded before the scan can see the child: on this
+    // platform every child of the launcher is not skipped, because a second emulator started by hand
+    // is still another emulator even when this process started it.
+    const QMutexLocker lock(&helpersLock);
+    p.start(program, arguments);
+    const qint64 pid = p.processId();
+    if (pid > 0)
+        helpers().insert(pid);
+    return pid;
+#endif
 }
 
 void forgetHelper(qint64 pid)

@@ -129,7 +129,7 @@ jobs:
         working-directory: build
         run: ctest --output-on-failure --timeout 120
       - name: Show the failed tests' own logs
-        if: steps.test.outcome == 'failure'
+        if: failure() && steps.test.outcome == 'failure'
         working-directory: build/tests
         shell: pwsh
         run: |
@@ -140,7 +140,7 @@ jobs:
             if (Test-Path $log) { "===== $name.log ====="; Get-Content $log } else { "===== $name.log is missing =====" }
           }
       - name: Run each test directly when ctest failed
-        if: steps.test.outcome == 'failure'
+        if: failure() && steps.test.outcome == 'failure'
         working-directory: build
         shell: pwsh
         env:
@@ -157,7 +157,7 @@ jobs:
             else { '  wrote no log file' }
           }
       - name: Upload test logs when ctest failed
-        if: steps.test.outcome == 'failure'
+        if: failure() && steps.test.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: launcher-test-logs-windows

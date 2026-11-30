@@ -139,11 +139,18 @@ EmulatorBuild EmulatorBuild::probe(const QString& path, const std::function<bool
     b.path = path;
     if (!fi.isFile() || !fi.isExecutable())
         return b;
-#ifdef Q_OS_WIN
-    if (!looksLikeProgram(path))
-        return b;
-#endif
     const QString key = keyFor(fi);
+    const auto keep = [&key](const EmulatorBuild& answer) {
+        const QMutexLocker lock(&answersLock);
+        answers().insert(key, answer);
+        return answer;
+    };
+#ifdef Q_OS_WIN
+    // A file that cannot be a program is a finished answer, not a transient one: keeping it means the
+    // About page's retry finds it cached instead of starting another worker every refresh.
+    if (!looksLikeProgram(path))
+        return keep(b);
+#endif
     {
         const QMutexLocker lock(&answersLock);
         if (const auto it = answers().constFind(key); it != answers().constEnd())
@@ -160,7 +167,5 @@ EmulatorBuild EmulatorBuild::probe(const QString& path, const std::function<bool
         b.capable = speaksProtocol(b.version, *help);
     }
     b.found = true;
-    const QMutexLocker lock(&answersLock);
-    answers().insert(key, b);
-    return b;
+    return keep(b);
 }

@@ -55,6 +55,7 @@ private slots:
     void warmupFailureOffersContinueAndPlay();
     void consolePresetPinnedForDexNom();
     void actionBarFitsTheSmallestWindow();
+    void aCompactButtonKeepsItsLabelInTheTooltip();
     void qualityPresetsShowAndApply();
     void shippedDesignSurfaces();
     void longHeroNameKeepsItsActionsInside();
@@ -508,6 +509,23 @@ static QString widestCards(const QWidget* page)
     for (int i = 0; i < qMin(4, cards.size()); ++i)
         out << cards[i].second;
     return out.join(QLatin1Char(' '));
+}
+
+void TestInGame::aCompactButtonKeepsItsLabelInTheTooltip()
+{
+    // The bar's stages reapply on every refresh, and a refresh also reassigns the buttons' tooltips
+    // (an empty one is a real state, meaning the button needs no explanation). The icon-only button
+    // must still explain itself afterwards, so the fallback is part of setCompact, not a one-off.
+    Button b(QStringLiteral("Pre-cache"), Button::Variant::Secondary, Button::Size::Small, QStringLiteral("download"));
+    b.setCompact(true);
+    QVERIFY(b.isCompact());
+    QCOMPARE(b.toolTip(), QStringLiteral("Pre-cache"));
+    b.setToolTip({});
+    b.setCompact(true);
+    QCOMPARE(b.toolTip(), QStringLiteral("Pre-cache"));
+    b.setCompact(false);
+    QVERIFY(!b.isCompact());
+    QVERIFY2(b.toolTip().isEmpty(), "the label is visible again, so the tooltip it stood in for goes");
 }
 
 void TestInGame::actionBarFitsTheSmallestWindow()

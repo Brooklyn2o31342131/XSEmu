@@ -88,18 +88,20 @@ QSize Button::sizeHint() const
 
 void Button::setCompact(bool compact)
 {
-    if (compact == m_compact)
-        return;
-    m_compact = compact;
-    // the label is the only thing that says what an icon-only button does
-    if (compact) {
+    if (compact != m_compact) {
+        m_compact = compact;
+        updateGeometry();
+        update();
+    }
+    // The label is the only thing that says what an icon-only button does, and a refresh may have
+    // replaced the tooltip since the last stage change, so the fallback follows the button's state
+    // every time this is called.
+    if (m_compact) {
         if (toolTip().isEmpty())
             setToolTip(text());
     } else if (toolTip() == text()) {
         setToolTip({});
     }
-    updateGeometry();
-    update();
 }
 
 void Button::enterEvent(QEnterEvent* e)
