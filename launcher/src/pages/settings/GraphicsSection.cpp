@@ -58,6 +58,12 @@ QWidget* SettingsSections::graphics(Services& s)
     sec.row(QStringLiteral("Game priority"),
             QStringLiteral("Above normal wins CPU time over background apps. High can make other apps stutter while shaders compile."),
             priority);
+    auto* highFull = new Toggle;
+    highFull->setChecked(s.settings.highWhenFullScreen());
+    QObject::connect(highFull, &Toggle::toggled, sec.page, [&s](bool on) { s.settings.setHighWhenFullScreen(on); });
+    sec.row(QStringLiteral("High priority in fullscreen"),
+            QStringLiteral("While the game fills the screen it runs at High, and goes back to the priority above when it leaves fullscreen. Mouse or audio may stutter while shaders compile."),
+            highFull);
 
     sec.caps(QStringLiteral("Image"));
     auto* scaling = new SegmentedControl({QStringLiteral("Letterbox"), QStringLiteral("Stretch")});

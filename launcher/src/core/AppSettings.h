@@ -82,6 +82,7 @@ public:
         static constexpr const char* StartFullScreen = "ingame/startFullScreen";
         static constexpr const char* GameBoost = "performance/boost";
         static constexpr const char* GamePriority = "performance/priority";
+        static constexpr const char* HighWhenFullScreen = "performance/highWhenFullScreen";
         static constexpr const char* DefaultRunner = "runners/default";
         static constexpr const char* RunnersFolder = "runners/folder";
         static constexpr const char* RunnerLocations = "runners/locations";
@@ -164,6 +165,9 @@ public:
     void setGameBoost(bool on);
     int gamePriority() const;
     void setGamePriority(int priority);
+    // Off by default: while the game is fullscreen it runs at High priority instead of gamePriority().
+    bool highWhenFullScreen() const;
+    void setHighWhenFullScreen(bool on);
 
     // The runner a game uses unless its "runner" override names another (Runners ids; "xsemu").
     QString defaultRunner() const;

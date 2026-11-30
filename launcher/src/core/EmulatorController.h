@@ -102,6 +102,9 @@ public:
     void stop();
     void setOverlay(bool on);
     void focusGame();
+    // The launcher entered or left fullscreen around a built-in runner game (for GameBoost's
+    // "High priority in fullscreen"); a runner's own window is checked directly.
+    void setHostFullScreen(bool on);
 
     State state() const { return m_state; }
     bool isActive() const { return m_state != State::Idle; }
@@ -174,7 +177,9 @@ private:
     bool m_windowReady = false;
     QTimer m_windowTimer;
     QStringList m_recentOutput; // a runner's last output lines, for its exit message
-    QSet<qint64> m_boosted;     // game processes GameBoost already set up
+    QSet<qint64> m_boosted;     // game processes GameBoost already set up (at m_boostPriority)
+    int m_boostPriority = -1;   // the GameBoost::Priority they were given
+    bool m_hostFullScreen = false; // the launcher shows a built-in runner game fullscreen
     bool m_awake = false;       // GameBoost::keepAwake is on
     static constexpr int kFullScreenPolls = 40; // window polls (250 ms) that keep a runner's window fullscreen
     int m_fullScreenPolls = 0;

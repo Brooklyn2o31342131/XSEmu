@@ -463,15 +463,27 @@ void EmulatorController::boostProcesses()
         GameBoost::keepAwake(true);
         m_awake = true;
     }
-    const auto priority = static_cast<GameBoost::Priority>(m_settings.gamePriority());
+    const bool fullScreen = runner().isBuiltIn() ? m_hostFullScreen : (m_gameWindow && NativeWindow::isFullScreen(m_gameWindow));
+    const int priority = fullScreen && m_settings.highWhenFullScreen() ? int(GameBoost::Priority::High) : m_settings.gamePriority();
+    if (priority != m_boostPriority) { // entering or leaving fullscreen: every process again
+        m_boosted.clear();
+        m_boostPriority = priority;
+    }
     for (const qint64 pid : m_process->pids())
-        if (!m_boosted.contains(pid) && GameBoost::applyToProcess(pid, priority))
+        if (!m_boosted.contains(pid) && GameBoost::applyToProcess(pid, static_cast<GameBoost::Priority>(priority)))
             m_boosted.insert(pid);
+}
+
+void EmulatorController::setHostFullScreen(bool on)
+{
+    m_hostFullScreen = on;
+    boostProcesses();
 }
 
 void EmulatorController::onFinished(int exitCode, int exitStatus)
 {
     m_boosted.clear();
+    m_boostPriority = -1;
     m_fullScreenPolls = 0;
     if (m_awake) {
         GameBoost::keepAwake(false);

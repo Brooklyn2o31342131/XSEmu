@@ -311,6 +311,8 @@ bool AppSettings::gameBoost() const { return read(Key::GameBoost, true).toBool()
 void AppSettings::setGameBoost(bool on) { write(Key::GameBoost, on); }
 int AppSettings::gamePriority() const { return qBound(0, read(Key::GamePriority, 1).toInt(), 2); }
 void AppSettings::setGamePriority(int priority) { write(Key::GamePriority, qBound(0, priority, 2)); }
+bool AppSettings::highWhenFullScreen() const { return read(Key::HighWhenFullScreen, false).toBool(); }
+void AppSettings::setHighWhenFullScreen(bool on) { write(Key::HighWhenFullScreen, on); }
 
 bool AppSettings::storeOfflineError() const { return read(Key::StoreOfflineError, true).toBool(); }
 void AppSettings::setStoreOfflineError(bool on) { write(Key::StoreOfflineError, on); }
