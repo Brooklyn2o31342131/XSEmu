@@ -55,6 +55,7 @@ mod light_chain_probe;
 mod light_chain_downstream;
 mod light_wait;
 mod upscaler;
+mod fsr1;
 mod pso_fail;
 mod pso_canon;
 mod pso_derived;

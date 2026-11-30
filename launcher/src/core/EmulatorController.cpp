@@ -2,6 +2,7 @@
 
 #include "AppSettings.h"
 #include "EmulatorBuild.h"
+#include "GameBoost.h"
 #include "HardwareInfo.h"
 #include "Paths.h"
 #include "ProcessGate.h"
@@ -231,6 +232,9 @@ bool EmulatorController::start(const Game& game, quintptr hostWindow, QString* e
     });
 
     setState(State::Booting);
+    connect(p, &QProcess::started, this, &EmulatorController::boostProcesses);
+    if (m_settings.gameBoost())
+        GameBoost::preferHighPerformanceGpu(m_settings.emulatorPath());
     p->startTree(m_settings.emulatorPath(), runArguments(game.folder, hostWindow, m_pipeName));
     m_memoryTimer.start();
     return true;
@@ -298,7 +302,10 @@ bool EmulatorController::startRunner(const RunnerSpec& spec, const Game& game, Q
     m_windowReady = spec.windowReadyLine.isEmpty();
     m_killTimer.setInterval(spec.stopGraceMs);
     setState(State::Booting);
-    p->startTree(program, RunnerSpec::expand(spec.launchArgs, tokens) + spec.settingArguments(overrides, tokens));
+    connect(p, &QProcess::started, this, &EmulatorController::boostProcesses);
+    if (m_settings.gameBoost())
+        GameBoost::preferHighPerformanceGpu(program);
+    p->startTree(program,RunnerSpec::expand(spec.launchArgs, tokens) + spec.settingArguments(overrides, tokens));
     m_windowTimer.start();
     m_memoryTimer.start();
     pollMemory();
@@ -321,13 +328,26 @@ void EmulatorController::pollGameWindow()
 {
     if (!m_process || m_state == State::Stopping || !m_windowReady)
         return;
-    if (m_gameWindow && NativeWindow::exists(m_gameWindow))
+    if (m_gameWindow && NativeWindow::exists(m_gameWindow)) {
+        // "Start games in: Fullscreen" for a runner's own window: for its first few seconds the
+        // window may still resize itself (splash, then the game's mode), so it is made borderless
+        // fullscreen again until it stays so; after that the user may change it
+        if (m_fullScreenPolls > 0) {
+            --m_fullScreenPolls;
+            if (!NativeWindow::isFullScreen(m_gameWindow))
+                NativeWindow::setBorderlessFullScreen(m_gameWindow);
+        }
         return;
+    }
     // the window may also be replaced (a runner respawns its engine when the title relaunches)
     const quintptr w = NativeWindow::findTopLevel(m_process->pids());
     if (w == m_gameWindow)
         return;
     m_gameWindow = w;
+    if (w && m_settings.startFullScreen()) {
+        NativeWindow::setBorderlessFullScreen(w);
+        m_fullScreenPolls = kFullScreenPolls;
+    }
     if (w && m_state == State::Booting) {
         m_playClock.start();
         setState(State::Running);
@@ -419,6 +439,7 @@ void EmulatorController::pollMemory()
 {
     if (!m_process)
         return;
+    boostProcesses();
     const qint64 held = m_process->heldBytes();
     bool changed = held != m_stats.heldBytes;
     m_stats.heldBytes = held;
@@ -432,8 +453,42 @@ void EmulatorController::pollMemory()
         emit statsChanged();
 }
 
+// New processes in the game's tree (XSEmu starts its host process after launch) get the boost on
+// the next poll; each is set up once.
+void EmulatorController::boostProcesses()
+{
+    if (!m_settings.gameBoost() || !m_process)
+        return;
+    if (!m_awake) {
+        GameBoost::keepAwake(true);
+        m_awake = true;
+    }
+    const bool fullScreen = runner().isBuiltIn() ? m_hostFullScreen : (m_gameWindow && NativeWindow::isFullScreen(m_gameWindow));
+    const int priority = fullScreen && m_settings.highWhenFullScreen() ? int(GameBoost::Priority::High) : m_settings.gamePriority();
+    if (priority != m_boostPriority) { // entering or leaving fullscreen: every process again
+        m_boosted.clear();
+        m_boostPriority = priority;
+    }
+    for (const qint64 pid : m_process->pids())
+        if (!m_boosted.contains(pid) && GameBoost::applyToProcess(pid, static_cast<GameBoost::Priority>(priority)))
+            m_boosted.insert(pid);
+}
+
+void EmulatorController::setHostFullScreen(bool on)
+{
+    m_hostFullScreen = on;
+    boostProcesses();
+}
+
 void EmulatorController::onFinished(int exitCode, int exitStatus)
 {
+    m_boosted.clear();
+    m_boostPriority = -1;
+    m_fullScreenPolls = 0;
+    if (m_awake) {
+        GameBoost::keepAwake(false);
+        m_awake = false;
+    }
     if (m_state == State::Idle)
         return;
     // read whatever the pipe still holds (the exit line is the last thing written)

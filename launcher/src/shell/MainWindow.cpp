@@ -215,6 +215,8 @@ void MainWindow::play(const Game& game)
         return;
     }
     enterInGame();
+    if (m_s.settings.startFullScreen() && !isFullScreen())
+        toggleFullScreen();
 }
 
 void MainWindow::enterInGame()
@@ -247,9 +249,11 @@ void MainWindow::toggleFullScreen()
         m_wasMaximized = isMaximized();
         showFullScreen();
         m_inGame->setFullScreen(true);
+        m_s.emulator.setHostFullScreen(true);
         return;
     }
     m_inGame->setFullScreen(false);
+    m_s.emulator.setHostFullScreen(false);
     if (m_wasMaximized)
         showMaximized();
     else

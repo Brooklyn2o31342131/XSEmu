@@ -38,12 +38,44 @@ QWidget* SettingsSections::graphics(Services& s)
 
     sec.caps(QStringLiteral("Window"));
     auto* start = new SegmentedControl({QStringLiteral("Window"), QStringLiteral("Fullscreen")});
-    sec.row(QStringLiteral("Start games in"), {}, start)->setUnavailable(QStringLiteral("Games start in a window; F11 switches. Choosing is not in this launcher build yet."));
+    start->setCurrentIndex(s.settings.startFullScreen() ? 1 : 0);
+    QObject::connect(start, &SegmentedControl::currentChanged, sec.page, [&s](int i) { s.settings.setStartFullScreen(i == 1); });
+    sec.row(QStringLiteral("Start games in"), QStringLiteral("F11 switches while playing; Esc leaves fullscreen."), start);
     auto* bar = SettingsKit::dropdown({{QStringLiteral("Always shown"), false}, {QStringLiteral("Auto-hide"), true}}, s.settings.windowGameBarAutoHide(), 160);
     QObject::connect(bar, &QComboBox::activated, sec.page, [&s, bar] { s.settings.setWindowGameBarAutoHide(bar->currentData().toBool()); });
     sec.row(QStringLiteral("Game bar in a window"), QStringLiteral("The bar is also the window's title bar, so it stays by default."), bar);
 
+    sec.caps(QStringLiteral("Performance"));
+    auto* boost = new Toggle;
+    boost->setChecked(s.settings.gameBoost());
+    QObject::connect(boost, &Toggle::toggled, sec.page, [&s](bool on) { s.settings.setGameBoost(on); });
+    sec.row(QStringLiteral("Game performance boost"),
+            QStringLiteral("Raises the game's priority, stops Windows throttling it when it isn't the focused window, keeps the screen awake, and sets Windows to run the emulator on the high-performance GPU unless you chose one. Applies from the next launch."),
+            boost);
+    auto* priority = SettingsKit::dropdown({{QStringLiteral("Normal"), 0}, {QStringLiteral("Above normal"), 1}, {QStringLiteral("High"), 2}},
+                                           s.settings.gamePriority(), 160);
+    QObject::connect(priority, &QComboBox::activated, sec.page, [&s, priority] { s.settings.setGamePriority(priority->currentData().toInt()); });
+    sec.row(QStringLiteral("Game priority"),
+            QStringLiteral("Above normal wins CPU time over background apps. High can make other apps stutter while shaders compile."),
+            priority);
+    auto* highFull = new Toggle;
+    highFull->setChecked(s.settings.highWhenFullScreen());
+    QObject::connect(highFull, &Toggle::toggled, sec.page, [&s](bool on) { s.settings.setHighWhenFullScreen(on); });
+    sec.row(QStringLiteral("High priority in fullscreen"),
+            QStringLiteral("While the game fills the screen it runs at High, and goes back to the priority above when it leaves fullscreen. Mouse or audio may stutter while shaders compile."),
+            highFull);
+
     sec.caps(QStringLiteral("Image"));
+    auto* upscale = new SegmentedControl({QStringLiteral("Bilinear"), QStringLiteral("FSR 1")});
+    upscale->setCurrentIndex(s.settings.fsrUpscaling() ? 1 : 0);
+    QObject::connect(upscale, &SegmentedControl::currentChanged, sec.page, [&s](int i) { s.settings.setFsrUpscaling(i == 1); });
+    sec.row(QStringLiteral("Upscaling"),
+            QStringLiteral("How XSEmu Core fills a window bigger than the game's picture. FSR 1 (AMD FidelityFX) keeps edges sharp where bilinear blurs. Pair it with Series S mode for more FPS. XSEmu Core games only."),
+            upscale);
+    auto* sharp = SettingsKit::dropdown({{QStringLiteral("Sharpest"), 0.0}, {QStringLiteral("Sharp"), 0.25}, {QStringLiteral("Balanced"), 0.5}, {QStringLiteral("Soft"), 1.0}},
+                                        s.settings.fsrSharpness(), 160);
+    QObject::connect(sharp, &QComboBox::activated, sec.page, [&s, sharp] { s.settings.setFsrSharpness(sharp->currentData().toDouble()); });
+    sec.row(QStringLiteral("FSR sharpness"), QStringLiteral("How much FSR 1 sharpens after upscaling. Applies from the next launch."), sharp);
     auto* scaling = new SegmentedControl({QStringLiteral("Letterbox"), QStringLiteral("Stretch")});
     sec.row(QStringLiteral("Scaling"), QStringLiteral("Keep the 16:9 image and fill the rest with black, or stretch it to the window."), scaling)
         ->setUnavailable(QStringLiteral("XSEmu Core always keeps 16:9 with black bars. Stretching is not in this XSEmu Core build yet."));
