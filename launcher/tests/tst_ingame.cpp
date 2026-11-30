@@ -483,6 +483,26 @@ void TestInGame::consolePresetPinnedForDexNom()
 
 // The action bar has one line and a fixed height: a long runner name must not push the pre-cache
 // button's text out of its frame or the runs-with picker under its own chevron.
+// The cards on the details page, widest first: a layout failure that names what did not fit says
+// more than the two the assertion happens to look at.
+static QString widestCards(const QWidget* page)
+{
+    QList<QPair<int, QString>> cards;
+    for (const QWidget* w : page->findChildren<QWidget*>(QString(), Qt::FindChildrenRecursively)) {
+        const QString cls = QString::fromLatin1(w->metaObject()->className());
+        if (!w->isVisible() || !(cls.startsWith(QStringLiteral("Shell")) || cls.endsWith(QStringLiteral("Card"))))
+            continue;
+        const int min = w->minimumSizeHint().width();
+        if (min > 0)
+            cards.append({min, QStringLiteral("%1=%2").arg(cls).arg(min)});
+    }
+    std::sort(cards.begin(), cards.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    QStringList out;
+    for (int i = 0; i < qMin(4, cards.size()); ++i)
+        out << cards[i].second;
+    return out.join(QLatin1Char(' '));
+}
+
 void TestInGame::actionBarFitsTheSmallestWindow()
 {
     const Game garden = fixtureGame(QStringLiteral("Signal Garden"));
@@ -522,11 +542,10 @@ void TestInGame::actionBarFitsTheSmallestWindow()
     m_w->resize(1900, 900);
     QTRY_VERIFY_WITH_TIMEOUT(contents->width() <= m_w->gameDetailsPage()->width(), 2000);
     QTRY_VERIFY2_WITH_TIMEOUT(cacheCard->mapTo(m_w->gameDetailsPage(), QPoint()).x() > gameCard->mapTo(m_w->gameDetailsPage(), QPoint()).x(),
-                              qPrintable(QStringLiteral("two columns on a wide window: game card %1, cache card %2, page %3, columns %4")
-                                             .arg(gameCard->minimumSizeHint().width())
-                                             .arg(cacheCard->minimumSizeHint().width())
+                              qPrintable(QStringLiteral("two columns on a wide window: page %1, columns %2, widest cards %3")
                                              .arg(m_w->gameDetailsPage()->width())
-                                             .arg(m_w->gameDetailsPage()->findChild<QWidget*>(QStringLiteral("detailsColumns"))->minimumSizeHint().width())),
+                                             .arg(m_w->gameDetailsPage()->findChild<QWidget*>(QStringLiteral("detailsColumns"))->minimumSizeHint().width())
+                                             .arg(widestCards(m_w->gameDetailsPage()))),
                               2000);
     QVERIFY2(picker->mapTo(m_w.get(), QPoint(picker->width(), 0)).x() <= m_w->width(), "the bar still fits at 1900");
     m_w->resize(1280, 800);
