@@ -913,7 +913,7 @@ void GameDetailsPage::refresh()
     }
     m_state->setText(stateText);
     // below the compact width the bar drops the badge: the Shader cache card says the same thing
-    m_state->setVisible(!stateText.isEmpty() && m_barStage == 0);
+    applyBarStage(m_barStage); // the badge's text just changed, so its room did too
     m_state->setToolTip(!heldReason.isEmpty() ? heldReason
                           : !stateDetail.isEmpty() ? stateDetail
                           : !runner.isBuiltIn() && !runner.supportsPrecache() ? runner.precacheUnsupportedReason()
@@ -1011,9 +1011,11 @@ void GameDetailsPage::applyBarStage(int stage)
 {
     m_barStage = stage;
     m_openFolder->setCompact(stage >= 1);
-    m_state->setVisible(stage == 0 && !m_state->text().isEmpty());
     m_secondary->setCompact(stage >= 2);
     m_bar->layout()->setSpacing(stage >= 3 ? 4 : 8);
+    // The state badge is the page's summary of the game, so it goes only on a page narrow enough
+    // that the bar cannot hold it — its own rule, not one of the stages above.
+    m_state->setVisible(!m_state->text().isEmpty() && width() >= 900);
     m_bar->layout()->activate();
 }
 
