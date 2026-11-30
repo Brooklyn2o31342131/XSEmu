@@ -536,6 +536,10 @@ void CoverArtService::search(const QString& term, QObject* context, std::functio
             return;
         const int status = httpStatus(reply);
         const QByteArray body = reply->readAll();
+        if (status == 0 || (reply->error() != QNetworkReply::NoError && status < 400)) {
+            done({}, errorMessage(reply, body)); // the body never arrived; not an answer, not cached
+            return;
+        }
         rememberAnswer(url, status, body, kSearchTtlS);
         if (status != 200) {
             done({}, errorMessage(reply, body));
