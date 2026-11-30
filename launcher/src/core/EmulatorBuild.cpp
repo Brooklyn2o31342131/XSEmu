@@ -5,6 +5,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QMutex>
@@ -33,6 +34,30 @@ QHash<QString, EmulatorBuild>& answers()
 }
 
 // The answer, or nullopt when abandon() turned true before or while it ran.
+// Whether the file is a Windows program at all. CreateProcess spends close to a minute deciding that
+// a file it cannot load is not one, so a corrupt download is refused from its header instead: the
+// probe must answer "does not run" quickly, not block the update for a minute.
+#ifdef Q_OS_WIN
+bool looksLikeProgram(const QString& path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly) || f.size() < 0x40)
+        return false;
+    if (f.read(2) != QByteArrayLiteral("MZ"))
+        return false;
+    if (!f.seek(0x3C))
+        return false;
+    const QByteArray at = f.read(4);
+    if (at.size() != 4)
+        return false;
+    const quint32 pe = quint32(static_cast<quint8>(at[0])) | (quint32(static_cast<quint8>(at[1])) << 8)
+        | (quint32(static_cast<quint8>(at[2])) << 16) | (quint32(static_cast<quint8>(at[3])) << 24);
+    if (pe == 0 || qint64(pe) + 4 > f.size() || !f.seek(pe))
+        return false;
+    return f.read(4) == QByteArrayLiteral("PE\0\0");
+}
+#endif
+
 std::optional<QString> ask(const QString& path, const QString& option, const std::function<bool()>& abandon)
 {
     if (abandon && abandon())
@@ -114,6 +139,10 @@ EmulatorBuild EmulatorBuild::probe(const QString& path, const std::function<bool
     b.path = path;
     if (!fi.isFile() || !fi.isExecutable())
         return b;
+#ifdef Q_OS_WIN
+    if (!looksLikeProgram(path))
+        return b;
+#endif
     const QString key = keyFor(fi);
     {
         const QMutexLocker lock(&answersLock);
